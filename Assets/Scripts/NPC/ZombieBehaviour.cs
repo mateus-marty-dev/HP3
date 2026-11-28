@@ -108,6 +108,7 @@ public partial class ZombieBehaviour : Interactable
                 case "hand.R": rightHand = bone; break;
             }
         }
+        InitializeIdleGestures();
         ScheduleGaitChange();
     }
 
@@ -737,6 +738,7 @@ public partial class ZombieBehaviour : Interactable
 
     private void OnDisable()
     {
+        RestoreIdleGesturePose();
         StopAllCoroutines();
         RestoreKitchenTomatoVesselCollisions();
         kitchenTomatoCarry = false;
@@ -867,6 +869,7 @@ public partial class ZombieBehaviour : Interactable
 
     private void LateUpdate()
     {
+        RestoreIdleGesturePose();
         RestorePotBend();
         float desiredLean = reaching && harvestHandTarget.y < rightUpperArm.position.y ? 30f : 0f;
         // Die Bodenaufnahme verwendet dieselbe Spine-/Arm-IK wie andere Interaktionen,
@@ -877,6 +880,7 @@ public partial class ZombieBehaviour : Interactable
         if (interactionSpine != null)
             interactionSpine.rotation = Quaternion.AngleAxis(interactionLean, transform.right) * interactionSpine.rotation;
         PoseCookingPot();
+        UpdateIdleGestures();
         if (reaching || heldTomato != null)
         {
             Vector3 target = kitchenTomatoCarry ? KitchenTomatoGripGoal() :

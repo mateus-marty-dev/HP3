@@ -1,0 +1,7 @@
+SUCCESS
+Page 3: Rules restored.
+Page 4: Wachstum (Page_02 verso).
+Page 5: Zauberspruch (Page_03 recto).
+Title and foreword retained.
+All 11 clips and animated geometry unchanged in 33 sampled poses.
+Scene and imported model use the corrected face materials.
