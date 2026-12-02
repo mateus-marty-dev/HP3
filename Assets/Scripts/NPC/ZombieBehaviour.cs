@@ -23,7 +23,6 @@ public partial class ZombieBehaviour : Interactable
     [Min(0.1f)][SerializeField] private float objectClearance = 0.7f;
     [Header("Tomato delivery test")]
     [SerializeField] private bool tomatoDelivery = true;
-    [SerializeField] private bool ripeTomatoesAtStart = true;
     [SerializeField] private Transform deliveryDoor;
     private enum DeliveryStep { FetchBasket, CarryToTomatoes, Harvest, ReturnToBasket, CollectBasket, Deliver, Finished }
     private DeliveryStep deliveryStep;
@@ -116,9 +115,6 @@ public partial class ZombieBehaviour : Interactable
     {
         if (tomatoDelivery)
         {
-            foreach (PlantGrowth plant in FindObjectsByType<PlantGrowth>(FindObjectsSortMode.None))
-                if (ripeTomatoesAtStart && plant.name.ToLowerInvariant().Contains("tomato"))
-                    plant.RipenForNpcTest();
             if (deliveryDoor == null)
                 foreach (DoorInteractable door in FindObjectsByType<DoorInteractable>(FindObjectsSortMode.None))
                     if (door.name == "Dor") { deliveryDoor = door.transform; break; }
