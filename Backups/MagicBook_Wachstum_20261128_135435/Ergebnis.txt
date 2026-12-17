@@ -1,0 +1,5 @@
+Seite 3: Wachstum, Vorderseite von Page_02.
+Seite 4: Zauberspruch, Rueckseite von Page_02.
+Seite 1 (Titelblatt) und Seite 2 (Vorwort) unveraendert.
+In Unity vorwaerts und rueckwaerts geblaettert; Ausrichtung beider Bilder visuell geprueft.
+Die beiden neuen PNG-Dateien wurden unveraendert aus den Nutzerdateien uebernommen.

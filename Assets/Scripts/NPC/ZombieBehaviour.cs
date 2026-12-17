@@ -15,20 +15,19 @@ public partial class ZombieBehaviour : Interactable
     [Header("Pause at each destination (seconds)")]
     [SerializeField] private Vector2 idleDuration = new Vector2(3f, 8f);
     [Header("Speed for Schlendern (metres per second)")]
-    [Min(0f)] [SerializeField] private float walkSpeed = 0.17f;
+    [Min(0f)][SerializeField] private float walkSpeed = 0.17f;
     [Header("Destinations")]
     [SerializeField] private bool automaticallyAddGardenTargets = true;
     [SerializeField] private Transform[] destinations = new Transform[0];
-    [Min(0.1f)] [SerializeField] private float arrivalDistance = 0.3f;
-    [Min(0.1f)] [SerializeField] private float objectClearance = 0.7f;
+    [Min(0.1f)][SerializeField] private float arrivalDistance = 0.3f;
+    [Min(0.1f)][SerializeField] private float objectClearance = 0.7f;
     [Header("Tomato delivery test")]
     [SerializeField] private bool tomatoDelivery = true;
-    [SerializeField] private bool ripeTomatoesAtStart = true;
     [SerializeField] private Transform deliveryDoor;
     private enum DeliveryStep { FetchBasket, CarryToTomatoes, Harvest, ReturnToBasket, CollectBasket, Deliver, Finished }
     private DeliveryStep deliveryStep;
     private Transform taskBasket;
-    [Min(1f)] [SerializeField] private float doorClearance = 1.5f;
+    [Min(1f)][SerializeField] private float doorClearance = 1.5f;
     private Vector3 carryPosition;
     private Quaternion carryRotation;
     private readonly List<PickupInteractable> harvestedTomatoes = new List<PickupInteractable>();
@@ -43,7 +42,7 @@ public partial class ZombieBehaviour : Interactable
     private PickupInteractable heldTomato;
     [Header("Right hand grip")]
     [Tooltip("Finger offset as a fraction of the visible forearm length, independent of FBX bone scale.")]
-    [Range(0f, 0.6f)] [SerializeField] private float fingerGripFraction = 0.3f;
+    [Range(0f, 0.6f)][SerializeField] private float fingerGripFraction = 0.3f;
     private NavMeshObstacle basketObstacle;
     private float FingerGripDistance => Vector3.Distance(rightForearm.position, rightHand.position)
         * Mathf.Clamp(fingerGripFraction, 0f, 0.6f);
@@ -108,6 +107,7 @@ public partial class ZombieBehaviour : Interactable
                 case "hand.R": rightHand = bone; break;
             }
         }
+        InitializeIdleGestures();
         ScheduleGaitChange();
     }
 
@@ -115,9 +115,6 @@ public partial class ZombieBehaviour : Interactable
     {
         if (tomatoDelivery)
         {
-            foreach (PlantGrowth plant in FindObjectsByType<PlantGrowth>(FindObjectsSortMode.None))
-                if (ripeTomatoesAtStart && plant.name.ToLowerInvariant().Contains("tomato"))
-                    plant.RipenForNpcTest();
             if (deliveryDoor == null)
                 foreach (DoorInteractable door in FindObjectsByType<DoorInteractable>(FindObjectsSortMode.None))
                     if (door.name == "Dor") { deliveryDoor = door.transform; break; }
@@ -269,6 +266,7 @@ public partial class ZombieBehaviour : Interactable
     {
         if (!isActiveAndEnabled || !initialized || !agent.isOnNavMesh || taskStarted || deliveryFinished)
             return;
+        if (TryStartPreparedCookingTask()) return;
         taskStarted = true;
         tomatoDelivery = true;
         interactionText = "Korbauftrag laeuft";
@@ -540,6 +538,10 @@ public partial class ZombieBehaviour : Interactable
         {
             yield return FaceInteraction(target.position);
             currentTarget = target;
+            if (target.name.Split('(')[0].Trim() == "Basket" && carriedBasket == null &&
+                (!tomatoDelivery || deliveryStep == DeliveryStep.FetchBasket || deliveryStep == DeliveryStep.CollectBasket) &&
+                interactionSpine != null && leftHand != null && rightHand != null)
+                yield return ReachForBasket(target);
             harvesting = false;
             if (tomatoDelivery) HandleDeliveryArrival();
             else TryPickUpBasket();
@@ -732,7 +734,11 @@ public partial class ZombieBehaviour : Interactable
 
     private void OnDisable()
     {
+        RestoreIdleGesturePose();
         StopAllCoroutines();
+        RestoreKitchenTomatoVesselCollisions();
+        kitchenTomatoCarry = false;
+        kitchenTomatoPlacing = false;
         ReleaseCookingPot();
         harvesting = false;
         reaching = false;
@@ -768,6 +774,9 @@ public partial class ZombieBehaviour : Interactable
         if (Vector3.Distance(transform.position, bounds.ClosestPoint(transform.position)) > 2f) return;
 
         carriedBasket = currentTarget;
+        basketLiftStart = carriedBasket.position;
+        basketLiftRotation = carriedBasket.rotation;
+        basketLiftStarted = Time.time;
         basketObstacle = carriedBasket.GetComponent<NavMeshObstacle>();
         if (basketObstacle != null) basketObstacle.enabled = false;
         basketParent = carriedBasket.parent;
@@ -828,7 +837,7 @@ public partial class ZombieBehaviour : Interactable
         if (heldTomato != null)
         {
             Rigidbody fruitBody = heldTomato.GetComponent<Rigidbody>();
-            Vector3 handPosition = FingerGripPosition;
+            Vector3 handPosition = kitchenTomatoCarry ? KitchenTomatoGripGoal() : FingerGripPosition;
             fruitBody.MovePosition(handPosition - (fruitBody.worldCenterOfMass - fruitBody.position));
         }
         if (carriedBasket == null) return;
@@ -837,6 +846,7 @@ public partial class ZombieBehaviour : Interactable
         if (contents != null && contents.TryMoveDynamicContents(basketBody, carryPosition, carryRotation)) return;
         basketBody.MovePosition(carryPosition);
         basketBody.MoveRotation(carryRotation);
+        contents?.MoveContents(carryPosition, carryRotation);
     }
 
     private void GetCarryPose(out Vector3 position, out Quaternion rotation)
@@ -846,28 +856,41 @@ public partial class ZombieBehaviour : Interactable
             + Vector3.Distance(leftForearm.position, leftHand.position);
         Vector3 grip = shoulders + transform.forward * Mathf.Max(armLength * 0.65f, basketCarryDepth + 0.1f)
             - transform.up * (armLength * 0.35f);
-        rotation = transform.rotation * basketCarryRotation;
+        rotation = Quaternion.AngleAxis(basketPourAngle, transform.right) * transform.rotation * basketCarryRotation;
         position = grip - rotation * Vector3.Scale(basketGripLocal, carriedBasket.lossyScale);
+        float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - basketLiftStarted) / 1.2f));
+        position = Vector3.Lerp(basketLiftStart, position, lift);
+        rotation = Quaternion.Slerp(basketLiftRotation, rotation, lift);
     }
 
     private void LateUpdate()
     {
-        PoseCookingPot();
+        RestoreIdleGesturePose();
+        RestorePotBend();
         float desiredLean = reaching && harvestHandTarget.y < rightUpperArm.position.y ? 30f : 0f;
+        // Die Bodenaufnahme verwendet dieselbe Spine-/Arm-IK wie andere Interaktionen,
+        // darf sich fuer tiefe Gegenstaende aber staerker vorbeugen.
+        if (groundPickupReaching)
+            desiredLean = Mathf.Max(desiredLean, groundPickupBendAngle);
         interactionLean = Mathf.MoveTowards(interactionLean, desiredLean, 75f * Time.deltaTime);
         if (interactionSpine != null)
             interactionSpine.rotation = Quaternion.AngleAxis(interactionLean, transform.right) * interactionSpine.rotation;
+        PoseCookingPot();
+        UpdateIdleGestures();
         if (reaching || heldTomato != null)
         {
-            Vector3 target = reaching ? harvestHandTarget :
-                rightUpperArm.position + transform.forward * 0.25f - transform.up * 0.12f;
+            Vector3 target = kitchenTomatoCarry ? KitchenTomatoGripGoal() :
+                (reaching ? harvestHandTarget :
+                    rightUpperArm.position + transform.forward * 0.25f - transform.up * 0.12f);
             Quaternion handRotation = Quaternion.LookRotation(-transform.up, transform.forward);
             Vector3 fingerOffset = handRotation * Vector3.up * FingerGripDistance;
             PoseCarryingArm(rightUpperArm, rightForearm, rightHand, target - fingerOffset);
             rightHand.rotation = handRotation;
         }
-        if (heldTomato != null)
+        if (heldTomato != null && !kitchenTomatoCarry)
         {
+            // Originales Verhalten beim Ernten im Garten.
+            // Kuechentomaten folgen dagegen der weichen Trajektorie in FixedUpdate.
             Rigidbody fruitBody = heldTomato.GetComponent<Rigidbody>();
             heldTomato.transform.position += FingerGripPosition - fruitBody.worldCenterOfMass;
         }
@@ -890,7 +913,8 @@ public partial class ZombieBehaviour : Interactable
         carriedBasket.GetComponent<BucketContents>()?.RenderCarry(carryPosition, carryRotation);
     }
 
-    private void PoseCarryingArm(Transform upper, Transform forearm, Transform hand, Vector3 target)
+    private void PoseCarryingArm(Transform upper, Transform forearm, Transform hand, Vector3 target,
+        Vector3? elbowPole = null)
     {
         Vector3 shoulder = upper.position;
         float upperLength = Vector3.Distance(shoulder, forearm.position);
@@ -902,7 +926,9 @@ public partial class ZombieBehaviour : Interactable
         float along = (upperLength * upperLength - lowerLength * lowerLength
             + distance * distance) / (2f * distance);
         float bend = Mathf.Sqrt(Mathf.Max(0f, upperLength * upperLength - along * along));
-        Vector3 elbowDirection = Vector3.ProjectOnPlane(-transform.up, direction).normalized;
+        Vector3 elbowDirection = Vector3.ProjectOnPlane(elbowPole ?? -transform.up, direction).normalized;
+        if (elbowDirection.sqrMagnitude < 0.001f)
+            elbowDirection = Vector3.ProjectOnPlane(transform.forward, direction).normalized;
         Vector3 elbow = shoulder + direction * along + elbowDirection * bend;
         upper.rotation = Quaternion.FromToRotation(forearm.position - shoulder, elbow - shoulder)
             * upper.rotation;

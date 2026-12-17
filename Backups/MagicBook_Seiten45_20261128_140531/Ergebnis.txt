@@ -1,0 +1,6 @@
+Seite 3: Regeln wiederhergestellt.
+Seite 4: Wachstum (links).
+Seite 5: Zauberspruch (rechts).
+Unity-Vorschau beider Doppelseiten geprueft; Titelblatt und Vorwort erhalten.
+Alle 11 Animationsclips und die animierte Geometrie in 33 Stichproben unveraendert.
+Die geoeffnete Szene wurde vorab als Kopie gesichert; andere Objekte wurden nicht bearbeitet.
