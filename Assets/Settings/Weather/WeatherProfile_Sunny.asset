@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4eebf77144d4611409c6a306836bb6cd, type: 3}
+  m_Name: WeatherProfile_Sunny
+  m_EditorClassIdentifier: Assembly-CSharp::WeatherProfile
+  sunIntensity: 2
+  sunColor: {r: 1, g: 0.94509804, b: 0.8392157, a: 1}
+  shadowStrength: 0.8
+  skybox: {fileID: 2100000, guid: 177867de7229a4148ac15fbb28952a17, type: 2}
+  skyExposure: 1.3
+  atmosphereThickness: 1
+  skyTint: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  groundColor: {r: 0.369, g: 0.349, b: 0.341, a: 1}
+  fogEnabled: 0
+  fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  fogDensity: 0.01
+  transitionDuration: 15

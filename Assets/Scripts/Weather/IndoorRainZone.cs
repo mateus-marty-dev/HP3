@@ -1,6 +1,6 @@
-using System.Collections;
 using UnityEngine;
 
+[DefaultExecutionOrder(-100)]
 public class IndoorRainZone : MonoBehaviour
 {
     [Header("Rain Audio")]
@@ -14,65 +14,62 @@ public class IndoorRainZone : MonoBehaviour
     [Header("Transition")]
     [SerializeField] private float fadeDuration = 1.5f;
 
-    private Coroutine fadeCoroutine;
+    [Header("Tower footprint in local XZ (zero radius uses the box)")]
+    [SerializeField] private Vector2 towerCenter = new Vector2(0.551f, -0.174f);
+    [SerializeField, Min(0f)] private float towerRadius = 7.15f;
 
-    private void Start()
+    private BoxCollider zone;
+    private Transform player;
+    private CharacterController controller;
+    public float IndoorBlend { get; private set; }
+
+    private void Awake()
     {
-        outdoorRain.volume = outdoorVolume;
-        indoorRain.volume = 0f;
+        zone = GetComponent<BoxCollider>();
+        SetBlend(IsInside() ? 1f : 0f);
     }
 
-    private void OnTriggerEnter(Collider other)
+    private bool IsInside()
     {
-        if (!other.CompareTag("Player"))
-            return;
-
-        StartFade(0f, indoorVolume);
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (!other.CompareTag("Player"))
-            return;
-
-        StartFade(outdoorVolume, 0f);
-    }
-
-    private void StartFade(float outdoorTarget, float indoorTarget)
-    {
-        if (fadeCoroutine != null)
-            StopCoroutine(fadeCoroutine);
-
-        fadeCoroutine = StartCoroutine(
-            FadeRain(outdoorTarget, indoorTarget)
-        );
-    }
-
-    private IEnumerator FadeRain(
-        float outdoorTarget,
-        float indoorTarget)
-    {
-        float startOutdoor = outdoorRain.volume;
-        float startIndoor = indoorRain.volume;
-
-        float time = 0f;
-
-        while (time < fadeDuration)
+        if (zone == null || !zone.enabled) return false;
+        if (player == null || !player.gameObject.activeInHierarchy)
         {
-            time += Time.deltaTime;
-
-            float t = time / fadeDuration;
-
-            outdoorRain.volume =
-                Mathf.Lerp(startOutdoor, outdoorTarget, t);
-
-            indoorRain.volume =
-                Mathf.Lerp(startIndoor, indoorTarget, t);
-
-            yield return null;
+            GameObject target = GameObject.FindGameObjectWithTag("Player");
+            if (target == null) return false;
+            player = target.transform;
+            controller = target.GetComponent<CharacterController>();
         }
 
-        outdoorRain.volume = outdoorTarget;
-        indoorRain.volume = indoorTarget;
+        Vector3 point = controller != null ? player.TransformPoint(controller.center) : player.position;
+        Vector3 local = transform.InverseTransformPoint(point);
+        Vector3 delta = local - zone.center;
+        Vector3 half = zone.size * 0.5f;
+        if (Mathf.Abs(delta.y) > half.y) return false;
+        if (towerRadius <= 0f)
+            return Mathf.Abs(delta.x) <= half.x && Mathf.Abs(delta.z) <= half.z;
+
+        // The stairwell extends beyond the original trigger on the south side.
+        Vector2 offset = new Vector2(local.x, local.z) - towerCenter;
+        return offset.sqrMagnitude <= towerRadius * towerRadius;
+    }
+
+    private void Update()
+    {
+        float target = IsInside() ? 1f : 0f;
+        if (target == IndoorBlend) return;
+        SetBlend(fadeDuration <= 0f ? target :
+            Mathf.MoveTowards(IndoorBlend, target, Time.deltaTime / fadeDuration));
+    }
+
+    private void OnDisable()
+    {
+        SetBlend(0f);
+    }
+
+    private void SetBlend(float blend)
+    {
+        IndoorBlend = blend;
+        if (outdoorRain != null) outdoorRain.volume = outdoorVolume * (1f - blend);
+        if (indoorRain != null) indoorRain.volume = indoorVolume * blend;
     }
 }

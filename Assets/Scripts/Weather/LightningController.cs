@@ -32,6 +32,7 @@ public class LightningController : MonoBehaviour
 
     [Header("Thunder")]
     [SerializeField] private AudioSource thunderAudio;
+    public AudioSource ThunderAudio => thunderAudio;
 
     // 0-1 = Close
     // 2-4 = Medium
