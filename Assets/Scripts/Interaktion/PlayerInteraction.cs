@@ -17,6 +17,8 @@ public class PlayerInteraction : MonoBehaviour
     [SerializeField] private float stoveAimRadius = 0.5f;
 
     private PickupInteractable heldObject;
+    private PickupInteractable stowedWand;
+    private Texture2D wandIcon;
     private GUIStyle bookPromptStyle;
 
     public bool IsTargetingReadableBook =>
@@ -52,6 +54,14 @@ public class PlayerInteraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (stowedWand != null && wandIcon != null)
+        {
+            float size = Mathf.Clamp(Screen.height * 0.075f, 44f, 96f);
+            Rect safe = Screen.safeArea;
+            GUI.DrawTexture(new Rect(safe.xMin + 14f, Screen.height - safe.yMax + 14f,
+                size, size), wandIcon, ScaleMode.ScaleToFit);
+        }
+
         ReadableBookInteractable book = FindTargetBook();
 
         if (book == null)
@@ -87,6 +97,28 @@ public class PlayerInteraction : MonoBehaviour
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.X))
+        {
+            if (stowedWand != null)
+            {
+                if (heldObject == null && stowedWand.TryDrawWand())
+                {
+                    heldObject = stowedWand;
+                    stowedWand = null;
+                }
+                return;
+            }
+
+            if (heldObject != null && heldObject.TryStowWand())
+            {
+                stowedWand = heldObject;
+                heldObject = null;
+                if (wandIcon == null)
+                    wandIcon = Resources.Load<Texture2D>("StowedWand");
+                return;
+            }
+        }
+
         // E: Pick up / drop / general interaction.
         if (Input.GetKeyDown(KeyCode.E))
         {

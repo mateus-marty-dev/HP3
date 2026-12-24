@@ -28,7 +28,7 @@ public class PickupInteractable : Interactable
 
     public bool IsHeld => isHeld;
 
-    // NEW: True when picked up, false when dropped.
+    // True while carried, false when dropped or stowed.
     public event Action<bool> HeldStateChanged;
 
     private void Awake()
@@ -187,6 +187,38 @@ public class PickupInteractable : Interactable
 
         // Notify listeners, including the readable book.
         HeldStateChanged?.Invoke(true);
+    }
+
+    internal bool TryStowWand()
+    {
+        if (!isHeld || rb == null || holdPoint == null || !TryGetComponent<MagicWandSpin>(out _))
+            return false;
+
+        // Keep the body kinematic. Deactivation also stops the spell and its highlights.
+        isHeld = false;
+        actionPosition = Vector3.zero;
+        actionRotation = Quaternion.identity;
+        IgnorePlayerCollision(false);
+        gameObject.SetActive(false);
+        HeldStateChanged?.Invoke(false);
+        return true;
+    }
+
+    internal bool TryDrawWand()
+    {
+        if (gameObject.activeSelf || rb == null || holdPoint == null ||
+            !TryGetComponent<MagicWandSpin>(out _) ||
+            (transform.parent != null && !transform.parent.gameObject.activeInHierarchy))
+            return false;
+
+        // The player may have moved since stowing. Snap before enabling the colliders.
+        transform.SetPositionAndRotation(holdPoint.TransformPoint(holdPositionOffset),
+            holdPoint.rotation * Quaternion.Euler(holdRotationOffset));
+        isHeld = true;
+        gameObject.SetActive(true);
+        IgnorePlayerCollision(true);
+        HeldStateChanged?.Invoke(true);
+        return true;
     }
 
     public void ReleaseNpcHarvest()

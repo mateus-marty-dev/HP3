@@ -47,15 +47,9 @@ public class SpellTargetHighlight : MonoBehaviour
     {
         materials.Clear();
 
-        if (highlightRoots == null ||
-            highlightRoots.Length == 0)
-        {
-            Debug.LogWarning(
-                "[SpellHighlight] Keine Pflanzenmodelle zugewiesen.",
-                this
-            );
-            return;
-        }
+        // Runtime targets have no inspector references. Preserve the study plant's explicit roots.
+        if (highlightRoots == null || highlightRoots.Length == 0)
+            highlightRoots = new[] { transform };
 
         HashSet<Renderer> uniqueRenderers = new();
 

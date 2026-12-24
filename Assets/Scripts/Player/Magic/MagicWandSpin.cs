@@ -1,5 +1,5 @@
 
-using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class MagicWandSpin : MonoBehaviour
@@ -17,6 +17,12 @@ public class MagicWandSpin : MonoBehaviour
 
     [SerializeField, Range(0.05f, 0.6f)]
     private float spellAimRadius = 0.25f;
+
+    [SerializeField, Min(0.01f)]
+    private float terrainGrowthRadius = 0.5f;
+
+    private TerrainPlantGrowth terrainPreview;
+    private Vector3 previewPoint;
 
     [SerializeField]
     private LayerMask spellTargetLayers = ~0;
@@ -289,64 +295,95 @@ public class MagicWandSpin : MonoBehaviour
     // TARGET DETECTION
     // =========================================
 
-    private bool TryGetGrowthTarget(
-        out GrowablePlant plant)
+    private readonly List<GrowthSpellTarget> growthTargets = new();
+
+    private void Start()
+    {
+        // Register scene instances once. Leave the imported assets and terrain untouched.
+        foreach (Transform item in FindObjectsByType<Transform>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (item.gameObject.scene != gameObject.scene) continue;
+            if (!item.TryGetComponent(out GrowthSpellTarget target))
+            {
+                if (!item.TryGetComponent<GrowablePlant>(out _) &&
+                    !item.TryGetComponent<PlantGrowth>(out _) &&
+                    !GrowthSpellTarget.IsDecorativePlant(item.name))
+                    continue;
+
+                target = item.gameObject.AddComponent<GrowthSpellTarget>();
+            }
+            growthTargets.Add(target);
+        }
+    }
+
+    private bool TryGetGrowthTarget(out GrowthSpellTarget plant,
+        out TerrainPlantGrowth painted, out Vector3 groundPoint)
     {
         plant = null;
-
-        if (playerCamera == null ||
-            pickup == null ||
-            !pickup.IsHeld)
-        {
+        painted = null;
+        groundPoint = default;
+        if (playerCamera == null || pickup == null || !pickup.IsHeld)
             return false;
-        }
 
-        Ray ray = new Ray(
-            playerCamera.transform.position,
-            playerCamera.transform.forward
-        );
+        Transform cameraTransform = playerCamera.transform;
+        Ray aim = new Ray(cameraTransform.position, cameraTransform.forward);
+        float bestDistance = float.PositiveInfinity;
+        bool directHit = false;
 
-        // Breiterer Zielbereich als ein Raycast.
-        RaycastHit[] hits = Physics.SphereCastAll(
-            ray,
-            spellAimRadius,
-            spellRange,
-            spellTargetLayers,
-            QueryTriggerInteraction.Ignore
-        );
-
-        Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
-        );
-
-        foreach (RaycastHit hit in hits)
+        foreach (GrowthSpellTarget candidate in growthTargets)
         {
-            Collider col = hit.collider;
-
-            if (ShouldIgnoreCollider(col))
+            if (candidate == null || !candidate.CanGrow ||
+                !candidate.TryGetBounds(spellTargetLayers, out Bounds bounds))
                 continue;
 
-            GrowablePlant candidate =
-                col.GetComponentInParent<GrowablePlant>();
+            // Prefer a direct hit to a neighbouring plant inside the aiming tolerance.
+            Bounds expanded = bounds;
+            expanded.Expand(2f * spellAimRadius);
+            if (!expanded.IntersectRay(aim, out float entry) || entry > spellRange) continue;
+            bool direct = bounds.IntersectRay(aim, out float hit) && hit <= spellRange;
+            if (directHit && !direct) continue;
 
-            if (candidate == null ||
-                !candidate.isActiveAndEnabled ||
-                candidate.IsFullyGrown)
-            {
-                continue;
-            }
+            float depth = Vector3.Dot(bounds.center - aim.origin, aim.direction);
+            if (depth <= 0f) continue;
+            Vector3 point = direct ? aim.GetPoint(hit) :
+                bounds.ClosestPoint(aim.GetPoint(Mathf.Min(depth, spellRange)));
+            float distance = Vector3.Distance(aim.origin, point);
+            if (distance > spellRange ||
+                (direct == directHit && distance >= bestDistance) ||
+                !HasClearSightToPlant(point, candidate)) continue;
 
-            // Keine Wirkung durch Wände
-            // oder andere massive Hindernisse.
-            if (!HasClearSightToPlant(col, candidate))
-                continue;
-
+            directHit = direct;
+            bestDistance = distance;
             plant = candidate;
-            return true;
+        }
+        // A directly aimed model wins. A ground hit takes precedence over aim assist.
+        if (directHit) return true;
+        RaycastHit nearest = default;
+        float limit = float.PositiveInfinity;
+        foreach (RaycastHit hit in Physics.RaycastAll(aim, spellRange, spellTargetLayers,
+                     QueryTriggerInteraction.Ignore))
+        {
+            if (hit.distance >= limit || ShouldIgnoreCollider(hit.collider)) continue;
+            nearest = hit;
+            limit = hit.distance;
         }
 
-        return false;
+        if (nearest.collider is TerrainCollider ground && ground.TryGetComponent<Terrain>(out var terrain)
+            && terrain.terrainData != null && terrain.terrainData == ground.terrainData)
+        {
+            if (!ground.TryGetComponent<TerrainPlantGrowth>(out var area))
+                area = ground.gameObject.AddComponent<TerrainPlantGrowth>();
+
+            if (area.CanGrowAt(nearest.point, terrainGrowthRadius))
+            {
+                plant = null;
+                painted = area;
+                groundPoint = nearest.point;
+                return true;
+            }
+        }
+        return plant != null;
     }
 
     private bool ShouldIgnoreCollider(Collider col)
@@ -369,50 +406,20 @@ public class MagicWandSpin : MonoBehaviour
         return false;
     }
 
-    private bool HasClearSightToPlant(
-        Collider targetCollider,
-        GrowablePlant targetPlant)
+    private bool HasClearSightToPlant(Vector3 point, GrowthSpellTarget target)
     {
-        Vector3 origin =
-            playerCamera.transform.position;
-
-        Vector3 target =
-            targetCollider.bounds.center;
-
-        Vector3 direction = target - origin;
+        Vector3 origin = playerCamera.transform.position;
+        Vector3 direction = point - origin;
         float distance = direction.magnitude;
+        if (distance < 0.001f) return true;
 
-        if (distance < 0.001f)
-            return true;
-
-        RaycastHit[] hits = Physics.RaycastAll(
-            origin,
-            direction.normalized,
-            distance,
-            spellTargetLayers,
-            QueryTriggerInteraction.Ignore
-        );
-
-        Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
-        );
-
-        foreach (RaycastHit hit in hits)
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, direction / distance,
+                     distance, spellTargetLayers, QueryTriggerInteraction.Ignore))
         {
-            if (ShouldIgnoreCollider(hit.collider))
-                continue;
-
-            // Erstes sichtbares Objekt gehört
-            // zur gewünschten Pflanze?
-            GrowablePlant visiblePlant =
-                hit.collider
-                   .GetComponentInParent<GrowablePlant>();
-
-            return visiblePlant == targetPlant;
+            if (ShouldIgnoreCollider(hit.collider) ||
+                hit.collider.transform.IsChildOf(target.transform)) continue;
+            return false;
         }
-
-        // Kein Hindernis auf der Sichtlinie.
         return true;
     }
 
@@ -423,30 +430,50 @@ public class MagicWandSpin : MonoBehaviour
     private void UpdateSpellHighlight()
     {
         SpellTargetHighlight nextHighlight = null;
-
-        // Leuchten nur während der
-        // aktiven Wachstumsformel.
-        if (isCasting &&
-            activeSpellId == growthSpellId &&
-            TryGetGrowthTarget(out GrowablePlant plant))
+        TerrainPlantGrowth nextTerrain = null;
+        Vector3 point = default;
+        if (isCasting && activeSpellId == growthSpellId &&
+            TryGetGrowthTarget(out var plant, out nextTerrain, out point) && plant != null)
         {
-            nextHighlight =
-                plant.GetComponent<SpellTargetHighlight>();
+            if (!plant.TryGetComponent(out nextHighlight))
+                nextHighlight = plant.gameObject.AddComponent<SpellTargetHighlight>();
         }
 
-        if (currentHighlight == nextHighlight)
+        if (currentHighlight != nextHighlight)
+        {
+            ClearHighlight();
+            currentHighlight = nextHighlight;
+            if (currentHighlight != null) currentHighlight.SetHighlighted(true);
+        }
+        terrainPreview = nextTerrain;
+        previewPoint = point;
+    }
+
+    // Terrain instances share materials. Mark the ground area without tinting the whole layer.
+    private void OnGUI()
+    {
+        if (terrainPreview == null || playerCamera == null || Event.current.type != EventType.Repaint)
             return;
 
-        ClearHighlight();
-
-        currentHighlight = nextHighlight;
-
-        if (currentHighlight != null)
-            currentHighlight.SetHighlighted(true);
+        Color previous = GUI.color;
+        GUI.color = new Color(0.38f, 0.82f, 1f, 0.8f);
+        float size = Mathf.Clamp(Screen.height / 300f, 2f, 6f);
+        for (int i = 0; i < 32; i++)
+        {
+            float angle = i * (2f * Mathf.PI / 32f);
+            Vector3 world = previewPoint +
+                new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * terrainGrowthRadius;
+            Vector3 pixel = playerCamera.WorldToScreenPoint(world);
+            if (pixel.z <= playerCamera.nearClipPlane) continue;
+            GUI.DrawTexture(new Rect(pixel.x - size * 0.5f, Screen.height - pixel.y - size * 0.5f,
+                size, size), Texture2D.whiteTexture);
+        }
+        GUI.color = previous;
     }
 
     private void ClearHighlight()
     {
+        terrainPreview = null;
         if (currentHighlight != null)
         {
             currentHighlight.SetHighlighted(false);
@@ -460,13 +487,18 @@ public class MagicWandSpin : MonoBehaviour
 
     private void TryGrowPlant()
     {
-        if (!TryGetGrowthTarget(
-            out GrowablePlant plant))
+        if (!TryGetGrowthTarget(out var plant, out var painted, out var point))
         {
             Debug.Log(
                 "[MagicWand] Kein gültiges Wachstumsziel.",
                 this
             );
+            return;
+        }
+
+        if (painted != null)
+        {
+            painted.GrowAt(point, terrainGrowthRadius);
             return;
         }
 
@@ -484,6 +516,8 @@ public class MagicWandSpin : MonoBehaviour
         if (isCasting && spellVoice != null)
             spellVoice.Stop();
 
+        phase = 0f;
+        blend = 0f;
         isCasting = false;
         activeSpellId = null;
 

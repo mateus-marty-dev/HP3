@@ -29,6 +29,22 @@ public class PlantGrowth : MonoBehaviour
     [SerializeField] private float moistSecondsInStage;
 
     public int CurrentStage => currentStage;
+    // Germination still needs moist soil. Only visible crops can be targeted.
+    public bool CanGrowBySpell => isActiveAndEnabled && currentStage >= 0 &&
+        growthStages != null && currentStage < growthStages.Length - 1;
+
+    public void GrowOneStageBySpell()
+    {
+        if (!CanGrowBySpell) return;
+
+        currentStage++;
+        moistSecondsInStage = 0f;
+        UpdateStageZeroSize();
+        ShowCurrentStage();
+        if (IsFullyGrown && !harvestPrepared)
+            PrepareHarvest();
+    }
+
     public void RipenForNpcTest()
     {
         if (!enabled || growthStages == null || growthStages.Length == 0) return;
