@@ -56,6 +56,10 @@ public class WorldStateManager : MonoBehaviour
                 WeatherManager.WeatherType.Rainy
             );
         }
+        else if (worldState <= -30f)
+        {
+            weatherManager.SetWeather(WeatherManager.WeatherType.Overcast);
+        }
         else if (worldState <= -10f)
         {
             weatherManager.SetWeather(

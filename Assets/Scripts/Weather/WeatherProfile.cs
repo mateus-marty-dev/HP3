@@ -19,11 +19,16 @@ public class WeatherProfile : ScriptableObject
     public bool fogEnabled;
     public Color fogColor = Color.gray;
     [Min(0f)] public float fogDensity = 0.01f;
+    [Range(0f, 1f)] public float horizonHaze;
 
     [Header("Ambience")]
     [Range(0f, 1f)] public float birdVolume = 0.65f;
+    [Range(0f, 2f)] public float callReduction;
 
-    [Header("Transition (next stage)")]
-    [Tooltip("Reserved for the smooth transition system. Not used yet.")]
+    [Header("Clouds")]
+    public Material cloudMaterial;
+
+    [Header("Transition")]
+    [Tooltip("Seconds to reach this profile when switching between Sunny, Cloudy and Overcast.")]
     [Min(0f)] public float transitionDuration = 15f;
 }

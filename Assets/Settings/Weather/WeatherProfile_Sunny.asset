@@ -23,4 +23,6 @@ MonoBehaviour:
   fogEnabled: 0
   fogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   fogDensity: 0.01
+  birdVolume: 0.65
+  cloudMaterial: {fileID: 2100000, guid: 5168f2a7c0147524b86a9c1dacc7a21a, type: 2}
   transitionDuration: 15
