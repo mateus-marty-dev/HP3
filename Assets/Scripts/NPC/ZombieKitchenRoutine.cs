@@ -64,8 +64,6 @@ public partial class ZombieBehaviour
     [Tooltip("Maximaler horizontaler Abstand vom Zombie zur Oberflaeche des Topfs fuer den letzten Greifversuch.")]
     [Range(0.1f, 0.6f)][SerializeField] private float cookingPotFallbackSurfaceDistance = 0.35f;
 
-    private float basketPourAngle;
-    private bool basketEmptied;
     private float potBendAngle;
     private Quaternion potSpineBase, potSpineApplied;
     private bool potSpinePoseApplied;
@@ -74,12 +72,7 @@ public partial class ZombieBehaviour
     private Quaternion basketLiftRotation;
     private float basketLiftStarted = float.NegativeInfinity;
 
-    [Header("Tomaten nach dem Ausschuetten")]
-    [Min(0f)][SerializeField] private float tomatoFreeRollSeconds = 0.8f;
-    [Min(0f)][SerializeField] private float tomatoLinearDampingWhenSettling = 6f;
-    [Min(0f)][SerializeField] private float tomatoAngularDampingWhenSettling = 8f;
-
-    [Header("Bodenobjekte greifen (zunaechst Kuechentomaten)")]
+    [Header("Tomaten aus dem Korb oder vom Boden greifen")]
     [Tooltip("Visuelle Handdistanz-Kontrolle. Der Griff darf wie im getesteten Einzeltest assistiert werden.")]
     [Range(0.05f, 0.25f)][SerializeField] private float groundPickupTolerance = 0.15f;
     [Range(0f, 75f)][SerializeField] private float groundPickupMaxBend = 60f;
@@ -109,6 +102,7 @@ public partial class ZombieBehaviour
     private bool kitchenTomatoPlacing;
     private bool kitchenTomatoPlaced;
     private Vector3 kitchenTomatoLiftStart;
+    private float kitchenTomatoRimHeight;
     private float kitchenTomatoLiftStarted;
     private Vector3 kitchenTomatoPlaceStart;
     private Vector3 kitchenTomatoPlaceTarget;
@@ -169,6 +163,11 @@ public partial class ZombieBehaviour
 
         while (agent.isOnNavMesh)
         {
+            if (waitingForGate != null)
+            {
+                yield return null;
+                continue;
+            }
             if (!agent.pathPending)
             {
                 float distanceToEnd =
@@ -272,7 +271,7 @@ public partial class ZombieBehaviour
         interactionText = "Kochauftrag laeuft";
         interactionStatus = $"Pfanne bereits vorbereitet ({tomatoCount} Tomaten, " +
             $"Wasser {waterLevel:P0}) - gehe direkt zum Herd";
-        StartCoroutine(IgniteKitchenStove(openEntryDoor: true));
+        StartCoroutine(IgniteKitchenStove());
         return true;
     }
 
@@ -903,7 +902,7 @@ public partial class ZombieBehaviour
         interactionStatus = "Pfanne steht auf der Herdplatte - bereit zum Kochen";
     }
 
-    private IEnumerator IgniteKitchenStove(bool openEntryDoor = false)
+    private IEnumerator IgniteKitchenStove()
     {
         kitchenFireLit = false;
         try
@@ -928,27 +927,6 @@ public partial class ZombieBehaviour
             }
             // Brennt das Feuer bereits, wird es nicht erneut angezuendet.
             // Der Topf muss aber TROTZDEM auf die Herdplatte gestellt werden.
-
-            if (openEntryDoor && deliveryDoor != null)
-            {
-                DoorInteractable door = deliveryDoor.GetComponent<DoorInteractable>();
-                if (door != null && !door.IsOpen)
-                {
-                    interactionStatus = "Oeffne die Schlosstuer auf dem Weg zum Herd";
-                    door.OpenForNpc();
-                    float wait = 0f;
-                    while (!door.IsOpen && wait < 10f)
-                    {
-                        wait += Time.deltaTime;
-                        yield return null;
-                    }
-                    if (!door.IsOpen)
-                    {
-                        interactionStatus = "Schlosstuer zum Herd konnte nicht geoeffnet werden";
-                        yield break;
-                    }
-                }
-            }
 
             // Ist der Zombie bereits neben dem Herd, muss er nicht nochmals
             // einen komplizierten Pfad zum innen liegenden Fire_Wood suchen.
@@ -1042,8 +1020,85 @@ public partial class ZombieBehaviour
         }
     }
 
+#if UNITY_EDITOR
+    private const string KitchenTestFlag = "Library/HP3-PotPickupNextPlay.flag";
+
+    [UnityEditor.MenuItem("HP3/Garden/Pot Pickup Next Play")]
+    private static void ArmKitchenTest() => System.IO.File.WriteAllText(KitchenTestFlag, "ready");
+
+    [UnityEditor.MenuItem("HP3/Garden/Pot At Pond Next Play")]
+    private static void ArmPondTest() => System.IO.File.WriteAllText(KitchenTestFlag, "pond");
+
+    // Save a real, clear kitchen stance for putting the pot back after the pond test.
+    private bool PreparePondTest()
+    {
+        Bounds pot = PotBounds();
+        float floor = agent.nextPosition.y;
+        for (int i = 0; i < 24; i++)
+        {
+            Vector3 away = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
+            Vector3 point = pot.center + away * (Mathf.Max(pot.extents.x, pot.extents.z) + agent.radius + 0.09f);
+            point.y = floor;
+            if (!NavMesh.SamplePosition(point, out var hit, 0.12f, agent.areaMask) ||
+                !IsFreeKitchenStance(hit.position, floor) || !agent.Warp(hit.position)) continue;
+            transform.forward = -away;
+            BeginPotCarry();
+            potLiftStarted = Time.time - 1.2f;
+            return true;
+        }
+        interactionStatus = "Teichtest: Kein freier Rueckgabeplatz an der Pfanne";
+        Debug.LogError(interactionStatus, this);
+        return false;
+    }
+
+    private bool PrepareKitchenTest(Transform destination)
+    {
+        var basket = GameObject.Find("Basket");
+        if (basket == null || !basket.TryGetComponent(out Rigidbody body) ||
+            !basket.TryGetComponent<BucketContents>(out _) || !TryApproach(destination, out var route))
+            return false;
+
+        // Reuse the normal arrival pose and basket placement without walking the route.
+        var corners = route.corners;
+        int last = corners.Length - 1;
+        if (last < 1 || !agent.Warp(corners[last])) return false;
+        Vector3 forward = Vector3.ProjectOnPlane(corners[last] - corners[last - 1], Vector3.up);
+        if (forward.sqrMagnitude > 0.0001f) transform.forward = forward;
+        taskBasket = basket.transform;
+        Bounds bounds = BasketBounds(taskBasket);
+        Vector3 beside = agent.nextPosition + transform.right * (bounds.extents.magnitude + 0.2f);
+        if (!NavMesh.SamplePosition(beside, out var ground, 1f, agent.areaMask)) return false;
+        body.transform.position += ground.position + Vector3.up * 0.03f -
+            new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+        Physics.SyncTransforms();
+        ConfigureBasketObstacle(taskBasket);
+        bounds = BasketBounds(taskBasket);
+        int count = 0;
+        foreach (var plant in FindObjectsByType<PlantGrowth>(FindObjectsSortMode.InstanceID))
+        {
+            if (!plant.isActiveAndEnabled || (plant.name != "Tomato" &&
+                !plant.name.StartsWith("Tomato (", System.StringComparison.Ordinal))) continue;
+            plant.RipenForNpcTest();
+            foreach (var fruit in plant.GetComponentsInChildren<PickupInteractable>())
+            {
+                if ((!fruit.CompareTag("Tomato") && !fruit.name.StartsWith("Ripe_Tomato")) ||
+                    !fruit.TryGetComponent(out Rigidbody tomato)) continue;
+                fruit.transform.SetParent(null, true);
+                Physics.SyncTransforms();
+                Vector3 slot = bounds.center + new Vector3(
+                    (count & 1) == 0 ? -0.12f : 0.12f, 0f, count < 2 ? -0.12f : 0.12f);
+                tomato.position += slot - tomato.worldCenterOfMass;
+                fruit.ReleaseNpcHarvest();
+                harvestedTomatoes.Add(fruit);
+                if (++count == 4) return true;
+            }
+        }
+        return false;
+    }
+#endif
+
     // Deliver the basket, fill the cooking pot at the pond and carry it back upstairs.
-    private IEnumerator DeliverBasketToKitchen()
+    private IEnumerator DeliverBasketToKitchen(bool testPickup = false, bool testPond = false)
     {
         harvesting = true;
         // Reserve navigation for this task; on failure, keep the reported status and wait.
@@ -1062,38 +1117,51 @@ public partial class ZombieBehaviour
                 interactionStatus = "Korblieferung: Tuer oder Kuechenziel fehlt";
                 yield break;
             }
-            if (carriedBasket == null)
+            if (!testPickup && carriedBasket == null)
             {
                 interactionStatus = "Korblieferung: Kein Korb in den Haenden";
                 yield break;
             }
-            door.OpenForNpc();
-            interactionStatus = "Oeffne die Schlosstuer";
-            float doorWait = 0f;
-            while (!door.IsOpen && doorWait < 10f)
+#if UNITY_EDITOR
+            if (testPickup)
             {
-                doorWait += Time.deltaTime;
-                yield return null;
+                if (!PrepareKitchenTest(destination))
+                {
+                    interactionStatus = "Pfannentest: Kueche, Korb oder Tomaten nicht erreichbar";
+                    Debug.LogError(interactionStatus, this);
+                    yield break;
+                }
             }
-            if (!door.IsOpen)
+            else
+#endif
             {
-                interactionStatus = "Tuer konnte nicht geoeffnet werden";
-                yield break;
+                yield return WalkToKitchenStation(destination, "Korb ueber die Treppe in die Kueche bringen");
+                if (!kitchenRouteReached) yield break;
             }
-
-            yield return WalkToKitchenStation(destination, "Korb ueber die Treppe in die Kueche bringen");
-            if (!kitchenRouteReached) yield break;
             // Keep a fixed floor position: the fallback destination may be the carried pot.
             Vector3 kitchenReturnPosition = agent.nextPosition;
 
             // Kitchen placement does not use the exterior door-clearance rule.
-            if (!PutBasketDown(checkDoorClearance: false))
+            if (!testPickup && !PutBasketDown(checkDoorClearance: false))
             {
                 interactionStatus = "Kein sicherer Abstellplatz fuer den Korb";
                 yield break;
             }
             interactionStatus = "Korb abgestellt - pruefe Wasserstand der Pfanne";
             yield return new WaitForSeconds(0.5f);
+#if UNITY_EDITOR
+            if (testPickup)
+            {
+                int count = TomatoesInBasket();
+                if (count != 4)
+                {
+                    interactionStatus = $"Pfannentest: {count}/4 Tomaten im Korb";
+                    Debug.LogError(interactionStatus, this);
+                    yield break;
+                }
+                Debug.Log($"[HP3] {(testPond ? "Teichtest" : "Pfannentest")}: 4/4 Tomaten im Korb.", this);
+            }
+#endif
 
             // Die Pfanne besitzt bereits einen RainCollector. Dessen FillLevel
             // ist derselbe Messwert, den der Zombie am Teich verwendet.
@@ -1136,24 +1204,19 @@ public partial class ZombieBehaviour
                 // Bisheriger Ablauf fuer eine leere oder teilweise gefuellte
                 // Pfanne bleibt unveraendert.
                 interactionStatus = "Pfanne braucht Wasser - gehe zum Kochtopf";
-                yield return PickUpCookingPot();
+#if UNITY_EDITOR
+                if (testPond)
+                {
+                    if (!PreparePondTest()) yield break;
+                    kitchenReturnPosition = potHomeStance;
+                }
+                else
+#endif
+                    yield return PickUpCookingPot();
                 if (!potHeld) yield break;
-                yield return FillCookingPotAtPond();
+                yield return FillCookingPotAtPond(testPond);
                 if (!pondFillCompleted) yield break;
 
-                door.OpenForNpc();
-                interactionStatus = "Oeffne die Schlosstuer fuer den Rueckweg";
-                doorWait = 0f;
-                while (!door.IsOpen && doorWait < 10f)
-                {
-                    doorWait += Time.deltaTime;
-                    yield return null;
-                }
-                if (!door.IsOpen)
-                {
-                    interactionStatus = "Rueckweg: Tuer konnte nicht geoeffnet werden";
-                    yield break;
-                }
                 var returnPath = new NavMeshPath();
                 if (!agent.isOnNavMesh || !agent.CalculatePath(kitchenReturnPosition, returnPath) ||
                     returnPath.status != NavMeshPathStatus.PathComplete || returnPath.corners.Length == 0)
@@ -1338,6 +1401,12 @@ public partial class ZombieBehaviour
             Debug.LogWarning("[Zombie Topf Greifen] " + interactionStatus, this);
             yield break;
         }
+        BeginPotCarry();
+        yield return new WaitForSeconds(1.2f);
+    }
+
+    private void BeginPotCarry()
+    {
         potWasKinematic = potBody.isKinematic;
         potUsedGravity = potBody.useGravity;
         potPickupEnabled = cookingPot.enabled;
@@ -1354,7 +1423,6 @@ public partial class ZombieBehaviour
         potHeld = true;
         potReaching = false;
         potBody.GetComponent<BucketContents>()?.BeginCarry(null);
-        yield return new WaitForSeconds(1.2f);
     }
 
     private IEnumerator PlacePotAndAddTomatoes(bool potAlreadyFull = false)
@@ -1363,14 +1431,17 @@ public partial class ZombieBehaviour
         if (!potAlreadyFull)
         {
             // Nur eine tatsaechlich getragene Pfanne wieder abstellen.
-            var path = new NavMeshPath();
-            if (!agent.CalculatePath(potHomeStance, path) || path.status != NavMeshPathStatus.PathComplete)
+            if (Vector3.Distance(agent.nextPosition, potHomeStance) > agent.stoppingDistance + 0.12f)
             {
-                interactionStatus = "Abstellplatz der Pfanne nicht erreichbar";
-                yield break;
+                var path = new NavMeshPath();
+                if (!agent.CalculatePath(potHomeStance, path) || path.status != NavMeshPathStatus.PathComplete)
+                {
+                    interactionStatus = "Abstellplatz der Pfanne nicht erreichbar";
+                    yield break;
+                }
+                yield return WalkToKitchenStation(cookingPot.transform, "Gehe zum Abstellplatz der Pfanne", path);
+                if (!kitchenRouteReached) yield break;
             }
-            yield return WalkToKitchenStation(cookingPot.transform, "Gehe zum Abstellplatz der Pfanne", path);
-            if (!kitchenRouteReached) yield break;
             yield return FaceInteraction(potHomePosition);
             interactionStatus = "Stelle die Pfanne an ihren urspruenglichen Platz";
             placingPot = true;
@@ -1402,10 +1473,10 @@ public partial class ZombieBehaviour
             interactionStatus = "Korb oder Pfannen-Inhaltserkennung fehlt";
             yield break;
         }
+        var kitchenBasketPickup = taskBasket.GetComponent<PickupInteractable>();
         var tomatoes = new System.Collections.Generic.List<PickupInteractable>();
         // Zuerst die tatsaechlich vom Zombie geernteten Fruechte verwenden.
-        // Basket.ContainsBody() allein kann beim Ausschuetten oder bei
-        // dynamischen Inhalten nur einen Teil der vier Fruechte erfassen.
+        // So bleiben auch bereits herausgefallene Tomaten im Auftrag.
         foreach (PickupInteractable fruit in harvestedTomatoes)
             if (fruit != null && fruit.TryGetComponent(out Rigidbody harvestedBody) &&
                 !tomatoes.Contains(fruit)) tomatoes.Add(fruit);
@@ -1421,9 +1492,6 @@ public partial class ZombieBehaviour
             interactionStatus = "Keine Tomaten im Korb gefunden";
             yield break;
         }
-        yield return EmptyKitchenBasket(basket, tomatoes);
-        if (!basketEmptied) yield break;
-
         // Die urspruengliche foreach-Schleife brach den GESAMTEN Auftrag ab,
         // sobald nur eine Tomate nicht erreichbar war. Jetzt werden alle
         // weiteren Tomaten versucht, bevor eine problematische erneut drankommt.
@@ -1477,21 +1545,21 @@ public partial class ZombieBehaviour
                             lastProblem = $"{fruitName}: derzeit nicht verfuegbar";
                             continue;
                         }
-                        if (basket.ContainsBody(body))
+                        bool fromBasket = basket.ContainsBody(body);
+                        if (fromBasket && kitchenBasketPickup != null && kitchenBasketPickup.IsHeld)
                         {
-                            lastProblem = $"{fruitName}: liegt noch im Korb";
+                            lastProblem = "Korb wird gerade getragen";
                             continue;
                         }
-
-                        interactionStatus = $"Tomate {completed + 1}/{total}: Gehe zu {fruitName} " +
-                            $"(Versuch {pass})";
-                        yield return ApproachAndReachFloorPickup(fruit);
+                        yield return ApproachAndReachTomato(fruit, fromBasket);
                         if (!groundPickupReady)
                         {
                             lastProblem = $"{fruitName}: {interactionStatus}";
                             continue;
                         }
-                        if (fruit.IsHeld || !fruit.isActiveAndEnabled)
+                        if (fruit == null || body == null || fruit.IsHeld || !fruit.isActiveAndEnabled ||
+                            pot.ContainsBody(body) || basket.ContainsBody(body) != fromBasket ||
+                            (fromBasket && kitchenBasketPickup != null && kitchenBasketPickup.IsHeld))
                         {
                             lastProblem = $"{fruitName}: inzwischen nicht verfuegbar";
                             continue;
@@ -1508,6 +1576,13 @@ public partial class ZombieBehaviour
                         body.useGravity = false;
                         fruit.transform.SetParent(null, true);
                         kitchenTomatoLiftStart = body.worldCenterOfMass;
+                        kitchenTomatoRimHeight = kitchenTomatoLiftStart.y;
+                        if (fromBasket && TryGetPickupBounds(fruit, out Bounds fruitBounds))
+                        {
+                            kitchenTomatoRimHeight = BasketBounds(taskBasket).max.y +
+                                fruitBounds.extents.y + kitchenTomatoAboveRim;
+                            Debug.Log($"[Zombie Korb] {fruitName} direkt entnommen ({completed + 1}/{total}).", this);
+                        }
                         kitchenTomatoLiftStarted = Time.time;
                         kitchenTomatoPlacing = false;
                         kitchenTomatoCarry = true;
@@ -1659,6 +1734,17 @@ public partial class ZombieBehaviour
             (Time.time - kitchenTomatoLiftStarted) / Mathf.Max(0.1f, kitchenTomatoPickupSeconds)));
         Vector3 carryTarget = rightUpperArm.position + transform.forward * 0.28f
             - transform.up * 0.15f;
+        if (kitchenTomatoRimHeight > kitchenTomatoLiftStart.y && lift < 1f)
+        {
+            // Erst senkrecht aus dem Korb heben, dann zur Hand ziehen.
+            Vector3 above = kitchenTomatoLiftStart;
+            above.y = kitchenTomatoRimHeight;
+            if (lift < 0.5f) return Vector3.Lerp(kitchenTomatoLiftStart, above, lift * 2f);
+            Vector3 outside = carryTarget;
+            outside.y = Mathf.Max(above.y, carryTarget.y);
+            if (lift < 0.85f) return Vector3.Lerp(above, outside, (lift - 0.5f) / 0.35f);
+            return Vector3.Lerp(outside, carryTarget, (lift - 0.85f) / 0.15f);
+        }
         return Vector3.Lerp(kitchenTomatoLiftStart, carryTarget, lift);
     }
 
@@ -1784,7 +1870,7 @@ public partial class ZombieBehaviour
 
     // Gemeinsame Grundlage fuer Bodenobjekte: Collider statt Pivot,
     // mehrere NavMesh-Standpunkte und eine reale Handabstands-Messung.
-    // Vorerst ausschliesslich fuer ausgeschuettete Tomaten verwendet.
+    // Gemeinsamer Griff fuer Tomaten im Korb und auf dem Boden.
     // Die erfolgreiche F-Test-Variante benutzt die tatsaechlich sichtbaren
     // Objektgrenzen. Nicht auf attachedRigidbody filtern: Bei importierten
     // Tomaten koennen die Collider auf untergeordneten Meshes liegen.
@@ -1839,7 +1925,7 @@ public partial class ZombieBehaviour
     // Gleiche NavMesh-Standpunktsuche wie im ERFOLGREICHEN F-Test:
     // 24 Richtungen x 6 Ringe, ohne vorgaengige strenge Greifdistanz-Sperre.
     // Den realen Hand-/Objektabstand pruefen wir ERST nach dem Hinlaufen.
-    private bool TryPlanFloorPickup(PickupInteractable item,
+    private bool TryPlanTomatoPickup(PickupInteractable item, bool fromBasket,
         System.Collections.Generic.List<Vector3> previouslyTried,
         out NavMeshPath bestPath, out Vector3 bestStand, out string diagnostic)
     {
@@ -1859,13 +1945,15 @@ public partial class ZombieBehaviour
 
         float bestScore = float.PositiveInfinity;
         float floorY = agent.nextPosition.y;
+        Bounds basketArea = fromBasket ? BasketBounds(taskBasket) : default;
         int navMeshHits = 0, sameFloorHits = 0, completePaths = 0, skippedTried = 0;
         for (int direction = 0; direction < 24; direction++)
         {
             Vector3 away = Quaternion.Euler(0f, direction * 15f, 0f) * Vector3.forward;
             float edge = Mathf.Abs(away.x) * bounds.extents.x +
                          Mathf.Abs(away.z) * bounds.extents.z;
-            for (int ring = 0; ring < 6; ring++)
+            int rings = fromBasket ? 9 : 6;
+            for (int ring = 0; ring < rings; ring++)
             {
                 Vector3 candidate = bounds.center +
                     away * (edge + agent.radius + 0.06f + ring * 0.1f);
@@ -1876,6 +1964,12 @@ public partial class ZombieBehaviour
                 navMeshHits++;
                 if (Mathf.Abs(hit.position.y - floorY) > 0.2f) continue;
                 sameFloorHits++;
+                if (fromBasket)
+                {
+                    Vector3 atBasket = hit.position;
+                    atBasket.y = basketArea.center.y;
+                    if (basketArea.SqrDistance(atBasket) < agent.radius * agent.radius) continue;
+                }
 
                 bool alreadyTried = false;
                 foreach (Vector3 previous in previouslyTried)
@@ -1918,13 +2012,13 @@ public partial class ZombieBehaviour
         return bestPath != null;
     }
 
-    private IEnumerator ApproachAndReachFloorPickup(PickupInteractable item)
+    private IEnumerator ApproachAndReachTomato(PickupInteractable item, bool fromBasket)
     {
         groundPickupReady = false;
         groundPickupReaching = false;
         if (item == null || !item.isActiveAndEnabled || item.IsHeld)
         {
-            interactionStatus = "Bodenobjekt nicht verfuegbar";
+            interactionStatus = "Tomate nicht verfuegbar";
             yield break;
         }
         var tried = new System.Collections.Generic.List<Vector3>();
@@ -1935,14 +2029,14 @@ public partial class ZombieBehaviour
             for (int attempt = 0; attempt < groundPickupStanceAttempts; attempt++)
             {
                 if (item == null || !item.isActiveAndEnabled || item.IsHeld) yield break;
-                if (!TryPlanFloorPickup(item, tried, out NavMeshPath path,
+                if (!TryPlanTomatoPickup(item, fromBasket, tried, out NavMeshPath path,
                         out Vector3 stand, out lastSearchDiagnostic))
                 {
                     interactionStatus = "Kein weiterer Standplatz: " + lastSearchDiagnostic;
                     break;
                 }
                 tried.Add(stand);
-                interactionStatus = $"Gehe zum Bodenobjekt (Versuch {attempt + 1}/{groundPickupStanceAttempts})";
+                interactionStatus = fromBasket ? "Gehe zum Korb" : $"Gehe zum Bodenobjekt (Versuch {attempt + 1}/{groundPickupStanceAttempts})";
                 float originalStoppingDistance = agent.stoppingDistance;
                 try
                 {
@@ -1953,6 +2047,8 @@ public partial class ZombieBehaviour
                 finally { agent.stoppingDistance = originalStoppingDistance; }
                 if (!kitchenRouteReached ||
                     Vector3.Distance(agent.nextPosition, stand) > 0.18f) continue;
+                if (fromBasket && item != null) yield return FaceInteraction(item.transform.position);
+                if (item == null || item.IsHeld || !item.isActiveAndEnabled) yield break;
                 if (!TryGetPickupSurface(item, FingerGripPosition, out Vector3 firstTarget, out _))
                 {
                     interactionStatus = "Kein Griffpunkt: Tomate hat weder Collider noch Renderer";
@@ -1964,12 +2060,16 @@ public partial class ZombieBehaviour
                 groundPickupBendAngle = Mathf.Clamp(
                     (rightUpperArm.position.y - firstTarget.y) * 82f, 0f, groundPickupMaxBend);
                 Vector3 startHand = FingerGripPosition;
-                interactionStatus = "Beuge mich und greife das Bodenobjekt";
+                interactionStatus = fromBasket ? "Greife Tomate im Korb" : "Greife Tomate am Boden";
+                Vector3 aboveFruit = firstTarget;
+                if (fromBasket) aboveFruit.y = BasketBounds(taskBasket).max.y + kitchenTomatoAboveRim;
                 for (float t = 0f; t < kitchenTomatoPickupSeconds; t += Time.deltaTime)
                 {
                     if (!TryGetPickupSurface(item, FingerGripPosition, out Vector3 surface, out _)) yield break;
-                    harvestHandTarget = Vector3.Lerp(startHand, surface,
-                        Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / kitchenTomatoPickupSeconds)));
+                    float progress = Mathf.SmoothStep(0f, 1f, t / kitchenTomatoPickupSeconds);
+                    harvestHandTarget = !fromBasket ? Vector3.Lerp(startHand, surface, progress)
+                        : progress < 0.5f ? Vector3.Lerp(startHand, aboveFruit, progress * 2f)
+                        : Vector3.Lerp(aboveFruit, surface, progress * 2f - 1f);
                     yield return null;
                 }
                 // Wie im erfolgreichen Einzeltest: Standposition + Objekthoehe
@@ -1986,11 +2086,21 @@ public partial class ZombieBehaviour
                 float horizontalDistance = Vector3.ProjectOnPlane(closest - transform.position, Vector3.up).magnitude;
                 float heightAboveFeet = pickupBounds.center.y - agent.nextPosition.y;
                 TryGetPickupSurface(item, FingerGripPosition, out _, out lastGap);
-                if (horizontalDistance <= kitchenTomatoPickupDistance &&
-                    heightAboveFeet <= kitchenTomatoMaxPickupHeight)
+                // An der Wand ist die hintere Korbseite oft nicht begehbar.
+                // Nur direkt am Korbrand einen leicht weiteren Griff zulassen.
+                float reach = kitchenTomatoPickupDistance;
+                if (fromBasket && taskBasket != null)
+                {
+                    Bounds basket = BasketBounds(taskBasket);
+                    Vector3 atRim = agent.nextPosition;
+                    atRim.y = basket.center.y;
+                    float gap = Vector3.Distance(atRim, basket.ClosestPoint(atRim));
+                    if (gap <= agent.radius + 0.15f) reach += 0.2f;
+                }
+                if (horizontalDistance <= reach && heightAboveFeet <= kitchenTomatoMaxPickupHeight)
                 {
                     groundPickupReady = true;
-                    interactionStatus = $"Bodenobjekt greifbar: horizontal {horizontalDistance:F2} m, " +
+                    interactionStatus = $"Tomate greifbar: horizontal {horizontalDistance:F2} m, " +
                         $"Hoehe {heightAboveFeet:F2} m, Fingerabstand {lastGap:F2} m";
                     yield break;
                 }
@@ -2005,9 +2115,9 @@ public partial class ZombieBehaviour
             string gripInfo = float.IsInfinity(lastGap)
                 ? "Handabstand nicht gemessen"
                 : $"Handabstand {lastGap:F2} m";
-            interactionStatus = $"Bodenobjekt nicht greifbar - {gripInfo}; " +
+            interactionStatus = $"Tomate nicht greifbar - {gripInfo}; " +
                 $"Standpositionen getestet: {tried.Count}. {lastSearchDiagnostic}";
-            Debug.LogWarning("[Zombie Bodenaufnahme] " + interactionStatus, this);
+            Debug.LogWarning("[Zombie Tomatengriff] " + interactionStatus, this);
         }
         finally
         {
@@ -2018,120 +2128,6 @@ public partial class ZombieBehaviour
                 reaching = false;
             }
         }
-    }
-
-    private IEnumerator EmptyKitchenBasket(BucketContents basket,
-        System.Collections.Generic.List<PickupInteractable> tomatoes)
-    {
-        basketEmptied = false;
-        yield return WalkToKitchenStation(taskBasket, "Gehe zum Korb zum Ausleeren");
-        if (!kitchenRouteReached) yield break;
-        yield return ReachForBasket(taskBasket);
-        Transform previousTarget = currentTarget;
-        currentTarget = taskBasket;
-        try { TryPickUpBasket(); }
-        finally { currentTarget = previousTarget; }
-        if (carriedBasket == null)
-        {
-            interactionStatus = "Korb konnte zum Ausleeren nicht aufgenommen werden";
-            yield break;
-        }
-        yield return new WaitForSeconds(1.2f);
-        interactionStatus = "Kippe den Korb und schuette die Tomaten aus";
-        try
-        {
-            while (basketPourAngle < 120f)
-            {
-                basketPourAngle = Mathf.MoveTowards(basketPourAngle, 120f, 65f * Time.deltaTime);
-                yield return null;
-            }
-            // Contents use the same gravity/collision simulation as the carried bucket.
-            for (float elapsed = 0f; elapsed < 5f; elapsed += Time.deltaTime)
-            {
-                bool empty = true;
-                foreach (PickupInteractable fruit in tomatoes)
-                    if (fruit != null && basket.ContainsBody(fruit.GetComponent<Rigidbody>())) empty = false;
-                if (empty) { basketEmptied = true; break; }
-                yield return null;
-            }
-            while (basketPourAngle > 0f)
-            {
-                basketPourAngle = Mathf.MoveTowards(basketPourAngle, 0f, 65f * Time.deltaTime);
-                yield return null;
-            }
-            yield return new WaitForFixedUpdate();
-            if (!PutBasketDown(checkDoorClearance: false))
-            {
-                basketEmptied = false;
-                interactionStatus = "Kein Abstellplatz fuer den geleerten Korb";
-                yield break;
-            }
-            if (!basketEmptied)
-            {
-                interactionStatus = "Tomaten sind noch im Korb - Ausleeren nicht abgeschlossen";
-                yield break;
-            }
-            interactionStatus = "Tomaten rollen kurz aus";
-            // Nur die ausgeschuetteten Tomaten bremsen. Die Dämpfung wird danach
-            // wiederhergestellt, damit Ernte, Tragen und Werfen unveraendert bleiben.
-            var originalDamping = new System.Collections.Generic.Dictionary<Rigidbody, Vector2>();
-            float stable = 0f;
-            const float stableRequired = 0.25f;
-            const float maxWait = 8f;
-            try
-            {
-                for (float elapsed = 0f; elapsed < maxWait && stable < stableRequired; elapsed += Time.fixedDeltaTime)
-                {
-                    yield return new WaitForFixedUpdate();
-                    bool allStopped = true;
-                    foreach (PickupInteractable fruit in tomatoes)
-                    {
-                        if (fruit == null || !fruit.TryGetComponent(out Rigidbody body) || body.isKinematic ||
-                            basket.ContainsBody(body))
-                        {
-                            allStopped = false;
-                            continue;
-                        }
-
-                        // Erst kurz frei rollen lassen, danach die physikalische
-                        // Translation und Rotation sanft daempfen.
-                        if (elapsed >= tomatoFreeRollSeconds && !body.IsSleeping() &&
-                            Mathf.Abs(body.linearVelocity.y) < 0.4f && !originalDamping.ContainsKey(body))
-                        {
-                            originalDamping.Add(body, new Vector2(body.linearDamping, body.angularDamping));
-                            body.linearDamping = Mathf.Max(body.linearDamping, tomatoLinearDampingWhenSettling);
-                            body.angularDamping = Mathf.Max(body.angularDamping, tomatoAngularDampingWhenSettling);
-                        }
-
-                        // Nicht allein die Bewegung des Mittelpunkts pruefen:
-                        // Tomaten koennen sich auch noch auf der Stelle drehen.
-                        bool stopped = body.IsSleeping() ||
-                            (body.linearVelocity.sqrMagnitude < 0.005f &&
-                             body.angularVelocity.sqrMagnitude < 0.09f);
-                        if (!stopped) allStopped = false;
-                    }
-                    stable = allStopped ? stable + Time.fixedDeltaTime : 0f;
-                }
-            }
-            finally
-            {
-                foreach (var entry in originalDamping)
-                {
-                    if (entry.Key == null) continue;
-                    entry.Key.linearDamping = entry.Value.x;
-                    entry.Key.angularDamping = entry.Value.y;
-                }
-            }
-            if (stable < stableRequired)
-            {
-                basketEmptied = false;
-                interactionStatus = "Tomaten rollen noch - sicherer Stillstand nicht erreicht";
-                Debug.LogWarning("[Zombie] Tomaten nach dem Ausschuetten nicht innerhalb von 8 Sekunden zur Ruhe gekommen.", this);
-                yield break;
-            }
-            interactionStatus = "Tomaten liegen still - beginne mit dem Aufheben";
-        }
-        finally { basketPourAngle = 0f; }
     }
 
     private Bounds PotBounds()
@@ -2148,7 +2144,77 @@ public partial class ZombieBehaviour
         return result;
     }
 
-    private IEnumerator FillCookingPotAtPond()
+    private const float PondReach = 0.7f;
+    private const float PondMinDepth = 0.15f;
+    private const float PondPreferredDepth = 0.25f;
+
+    // Search around the planned dipping point, keeping the pot within arm's reach.
+    private bool FindDipPoint(HP3_WaterBody water, Vector3 feet, Vector3 planned,
+        out Vector3 rim, out float depth)
+    {
+        rim = default;
+        depth = 0f;
+        float bestScore = float.NegativeInfinity;
+        Vector3 forward = Vector3.ProjectOnPlane(planned - feet, Vector3.up).normalized;
+        Vector3 side = Vector3.Cross(Vector3.up, forward);
+        for (int step = -1; step <= 3; step++)
+        for (int lateral = -2; lateral <= 2; lateral++)
+        {
+            Vector3 offset = (step * forward + lateral * side) * 0.1f;
+            Vector3 point = planned + offset;
+            float distance = Vector3.ProjectOnPlane(point - feet, Vector3.up).magnitude;
+            if (distance > PondReach || distance < agent.radius ||
+                !water.TryGetOpenWaterSurface(point, out var surface, out float bottom)) continue;
+            float available = surface.y - bottom;
+            float score = Mathf.Min(available, PondPreferredDepth) - offset.magnitude * 0.1f;
+            if (available < PondMinDepth || score <= bestScore) continue;
+            Vector3 candidate = surface - Vector3.up * 0.08f;
+            if (!HP3_WaterBody.IsPointUnderwater(candidate)) continue;
+            bestScore = score;
+            rim = candidate;
+            depth = available;
+        }
+        return depth >= PondMinDepth;
+    }
+
+    private bool FindPondRoute(HP3_WaterBody water, System.Collections.Generic.List<Vector3> failed,
+        out NavMeshPath best, out Vector3 fillPoint)
+    {
+        var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+        best = null;
+        fillPoint = default;
+        float bestScore = float.PositiveInfinity;
+        foreach (var shore in water.MeasureShore())
+        {
+            Vector3 stance = shore.water + shore.outward * (agent.radius + 0.25f);
+            if (!NavMesh.SamplePosition(stance, out var hit, 0.35f, filter) ||
+                water.TryGetOpenWaterSurface(hit.position, out _, out _)) continue;
+            bool tried = false;
+            foreach (Vector3 previous in failed)
+                if (Vector3.Distance(previous, hit.position) < 0.5f) { tried = true; break; }
+            if (tried || Vector3.Distance(agent.nextPosition, hit.position) >= bestScore ||
+                !FindDipPoint(water, hit.position, shore.water, out var rim, out float depth)) continue;
+            var path = new NavMeshPath();
+            if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
+                continue;
+            Vector3[] corners = path.corners;
+            if (corners.Length == 0) continue;
+            float score = Mathf.Max(0f, PondPreferredDepth - depth) * 20f;
+            Vector3 last = agent.nextPosition;
+            foreach (var corner in corners)
+            {
+                score += Vector3.Distance(last, corner);
+                last = corner;
+            }
+            if (score >= bestScore) continue;
+            bestScore = score;
+            best = path;
+            fillPoint = rim;
+        }
+        return best != null;
+    }
+
+    private IEnumerator FillCookingPotAtPond(bool testPond)
     {
         pondFillCompleted = false;
         if (!potBody.TryGetComponent(out RainCollector collector) || !collector.isActiveAndEnabled)
@@ -2165,64 +2231,76 @@ public partial class ZombieBehaviour
             interactionStatus = "Teichziel mit HP3_WaterBody fehlt";
             yield break;
         }
-        var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
-        NavMeshPath best = null;
-        Vector3 fillPoint = default;
-        float shortest = float.PositiveInfinity;
-        foreach (HP3_WaterBody.ShorePoint shore in water.MeasureShore())
+        var failed = new System.Collections.Generic.List<Vector3>();
+        for (int attempt = 1; attempt <= 4; attempt++)
         {
-            Vector3 direction = shore.outward;
-            Vector3 rim = shore.water - Vector3.up * 0.08f;
-            if (!HP3_WaterBody.IsPointUnderwater(rim)) continue;
-            Vector3 stance = shore.water + direction * (agent.radius + 0.25f);
-            if (!NavMesh.SamplePosition(stance, out NavMeshHit hit, 0.35f, filter) ||
-                water.TryGetOpenWaterSurface(hit.position, out _, out _) ||
-                Vector3.Distance(Vector3.ProjectOnPlane(hit.position - rim, Vector3.up), Vector3.zero) > 0.7f)
-                continue;
-            var candidate = new NavMeshPath();
-            if (!agent.CalculatePath(hit.position, candidate) || candidate.status != NavMeshPathStatus.PathComplete ||
-                candidate.corners.Length == 0) continue;
-            float length = 0f;
-            Vector3 previous = agent.nextPosition;
-            foreach (Vector3 corner in candidate.corners)
+            if (!FindPondRoute(water, failed, out var path, out var planned))
             {
-                length += Vector3.Distance(previous, corner);
-                previous = corner;
+                interactionStatus = "Kein weiterer erreichbarer Standplatz am Teich";
+                Debug.LogWarning("[Zombie Teich] " + interactionStatus, this);
+                yield break;
             }
-            if (length >= shortest) continue;
-            shortest = length;
-            best = candidate;
-            fillPoint = rim;
+            Vector3[] corners = path.corners;
+            Vector3 stance = corners[corners.Length - 1];
+            failed.Add(stance);
+#if UNITY_EDITOR
+            if (testPond && attempt == 1)
+            {
+                if (!agent.Warp(stance))
+                {
+                    interactionStatus = "Teichtest: Standplatz nicht erreichbar";
+                    yield break;
+                }
+                transform.forward = Vector3.ProjectOnPlane(planned - stance, Vector3.up).normalized;
+                // Teleport the vessel as well, avoiding a physics sweep from the kitchen.
+                potBody.position = stance + transform.forward * 0.55f + Vector3.up;
+                potBody.rotation = transform.rotation * potRelativeRotation;
+                interactionStatus = "Teichtest: Pfanne bereit";
+                yield return new WaitForSeconds(1.5f);
+            }
+            else
+#endif
+            {
+                yield return WalkToKitchenStation(pondDestination, $"Trage die Pfanne zum Teich ({attempt}/4)", path);
+                if (!kitchenRouteReached) continue;
+            }
+            yield return FaceInteraction(planned);
+            if (FindDipPoint(water, agent.nextPosition, planned, out var rim, out float depth))
+            {
+                Debug.Log($"[Zombie Teich] Versuch {attempt}/4, Tiefe {depth:F2} m, Ziel {rim}", this);
+                yield return DipPot(collector, water, rim);
+                if (pondFillCompleted) yield break;
+                Debug.LogWarning($"[Zombie Teich] Kein weiterer Zufluss bei {collector.FillLevel:P0}.", this);
+            }
+            else Debug.Log($"[Zombie Teich] Kein geeignetes Wasser in Reichweite bei {stance}.", this);
+            interactionStatus = "Suche anderen Uferpunkt";
+            yield return null;
         }
-        if (best == null)
-        {
-            interactionStatus = "Kein erreichbarer trockener Standplatz am Teich";
-            yield break;
-        }
-        yield return WalkToKitchenStation(pondDestination, "Trage die Pfanne zum Teich", best);
-        if (!kitchenRouteReached) yield break;
-        yield return FaceInteraction(fillPoint);
-        if (!water.TryGetOpenWaterSurface(fillPoint, out Vector3 currentSurface, out float bottomY) ||
-            currentSurface.y - bottomY < 0.15f)
-        {
-            interactionStatus = "Uferpunkt nicht mehr als offenes Wasser verfuegbar";
-            yield break;
-        }
-        fillPoint.y = currentSurface.y - 0.08f;
-        potDipPosition = potBody.position + fillPoint - collector.RimPosition;
+        interactionStatus = "Pfanne nach vier Uferpositionen nicht voll";
+        Debug.LogWarning("[Zombie Teich] " + interactionStatus, this);
+    }
+
+    private IEnumerator DipPot(RainCollector collector, HP3_WaterBody water, Vector3 fillPoint)
+    {
+        Vector3 rimOffset = collector.RimPosition - potBody.position;
+        potDipPosition = fillPoint - rimOffset;
         interactionStatus = "Senke die Pfanne ins Wasser";
         try
         {
             while (potDipWeight < 1f)
             {
+                potDipPosition.y = water.GetSurfaceY(fillPoint, Time.time) - 0.08f - rimOffset.y;
                 potDipWeight = Mathf.MoveTowards(potDipWeight, 1f, Time.deltaTime);
                 yield return null;
             }
             interactionStatus = "Fuelle die Pfanne am Teich";
-            float timeout = 0f;
-            while (collector.FillLevel < 0.99f && timeout < 15f)
+            float stalled = 0f, previousLevel = collector.FillLevel, elapsed = 0f;
+            while (collector.FillLevel < 0.99f && stalled < 2f && elapsed < 15f)
             {
-                timeout += Time.deltaTime;
+                potDipPosition.y = water.GetSurfaceY(fillPoint, Time.time) - 0.08f - rimOffset.y;
+                elapsed += Time.deltaTime;
+                stalled = collector.FillLevel > previousLevel ? 0f : stalled + Time.deltaTime;
+                previousLevel = collector.FillLevel;
                 yield return null;
             }
             interactionStatus = collector.FillLevel >= 0.99f

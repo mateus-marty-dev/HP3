@@ -59,6 +59,89 @@ public partial class ZombieBehaviour : Interactable
     private readonly List<Transform> targets = new List<Transform>();
     private Animator animator;
     private NavMeshAgent agent;
+    private readonly List<Doorway> doorways = new();
+    private DoorInteractable waitingForGate;
+    private Vector3 gateDestination;
+    private float nextGateCheck;
+
+    // Keep the doorway fixed even while the moving leaf swings away.
+    private sealed class Doorway
+    {
+        public readonly DoorInteractable door;
+        private readonly BoxCollider leaf;
+        private readonly Vector3 center, along, normal;
+        private readonly float halfWidth, halfHeight, approachDistance;
+
+        public Doorway(DoorInteractable door, BoxCollider leaf)
+        {
+            this.door = door;
+            this.leaf = leaf;
+            center = leaf.bounds.center;
+            halfHeight = leaf.bounds.extents.y;
+            Vector3 width = leaf.transform.TransformVector(Vector3.right * leaf.size.x);
+            width.y = 0f;
+            along = width.normalized;
+            normal = Vector3.Cross(Vector3.up, along);
+            halfWidth = width.magnitude * 0.5f;
+            // Leave room for the opening leaf and the carried basket.
+            approachDistance = door.IsGardenGate ? width.magnitude + 0.85f : 1.5f;
+        }
+
+        public bool IsNear(Vector3 position) =>
+            Mathf.Abs(Vector3.Dot(position - center, normal)) <= approachDistance &&
+            Mathf.Abs(Vector3.Dot(position - center, along)) <= halfWidth + approachDistance;
+
+        // Check the actual moving leaf at torso height, even if the path misses
+        // the fixed doorway. Target only this collider so the pot cannot mask it.
+        public bool BlocksMovement(NavMeshAgent walker)
+        {
+            if (leaf == null || !leaf.enabled || !leaf.gameObject.activeInHierarchy) return false;
+
+            Vector3 origin = walker.nextPosition + Vector3.up * (walker.height * 0.5f);
+            float radius = walker.radius;
+            if ((leaf.ClosestPoint(origin) - origin).sqrMagnitude <= radius * radius)
+                return true;
+
+            Vector3 direction = Vector3.ProjectOnPlane(walker.velocity, Vector3.up);
+            if (direction.sqrMagnitude < 0.0025f)
+                direction = Vector3.ProjectOnPlane(walker.desiredVelocity, Vector3.up);
+            if (direction.sqrMagnitude < 0.0025f) return false;
+            direction.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, direction) * radius;
+            float reach = Mathf.Min(approachDistance, walker.remainingDistance);
+            return leaf.Raycast(new Ray(origin, direction), out _, reach) ||
+                   leaf.Raycast(new Ray(origin + side, direction), out _, reach) ||
+                   leaf.Raycast(new Ray(origin - side, direction), out _, reach);
+        }
+
+        public float DistanceToLeaf(NavMeshAgent walker)
+        {
+            Vector3 origin = walker.nextPosition + Vector3.up * (walker.height * 0.5f);
+            return leaf != null ? Vector3.Distance(origin, leaf.ClosestPoint(origin)) : -1f;
+        }
+
+        public bool CrossesDoorway(Vector3 from, Vector3[] corners)
+        {
+            float remaining = approachDistance;
+            foreach (Vector3 to in corners)
+            {
+                float a = Vector3.Dot(from - center, normal);
+                float b = Vector3.Dot(to - center, normal);
+                if (a * b <= 0f && Mathf.Abs(a - b) > 0.0001f)
+                {
+                    Vector3 crossing = Vector3.Lerp(from, to, a / (a - b));
+                    if (Vector3.Distance(from, crossing) <= remaining &&
+                        Mathf.Abs(Vector3.Dot(crossing - center, along)) <= halfWidth &&
+                        Mathf.Abs(crossing.y - center.y) <= halfHeight + 0.25f)
+                        return true;
+                }
+                remaining -= Vector3.Distance(from, to);
+                if (remaining <= 0f) break;
+                from = to;
+            }
+            return false;
+        }
+    }
     private GameObject navigationObject;
     private Transform currentTarget;
     private Transform previousTarget;
@@ -113,14 +196,21 @@ public partial class ZombieBehaviour : Interactable
 
     private void Start()
     {
-        if (tomatoDelivery)
+        var doors = FindObjectsByType<DoorInteractable>(FindObjectsSortMode.None);
+        if (deliveryDoor == null)
+            foreach (DoorInteractable door in doors)
+                if (door.name == "Dor") { deliveryDoor = door.transform; break; }
+
+        foreach (DoorInteractable door in doors)
         {
-            if (deliveryDoor == null)
-                foreach (DoorInteractable door in FindObjectsByType<DoorInteractable>(FindObjectsSortMode.None))
-                    if (door.name == "Dor") { deliveryDoor = door.transform; break; }
-            if (deliveryDoor == null)
-                Debug.LogWarning("Assign Delivery Door on the zombie for the tomato delivery.", this);
+            if (!door.IsGardenGate && door.transform != deliveryDoor) continue;
+            if (door.TryGetComponent(out BoxCollider leaf))
+                doorways.Add(new Doorway(door, leaf));
+            else
+                Debug.LogWarning($"Zombie: BoxCollider fehlt an {door.name}.", door);
         }
+        if (tomatoDelivery && deliveryDoor == null)
+            Debug.LogWarning("Assign Delivery Door on the zombie for the tomato delivery.", this);
         CollectTargets();
         agent = GetComponent<NavMeshAgent>();
         if (agent == null) agent = gameObject.AddComponent<NavMeshAgent>();
@@ -158,6 +248,18 @@ public partial class ZombieBehaviour : Interactable
             return;
         }
         BeginIdle();
+#if UNITY_EDITOR
+        if (gameObject.scene.path == "Assets/Scenes/SampleScene.unity" &&
+            System.IO.File.Exists(KitchenTestFlag))
+        {
+            bool pondTest = System.IO.File.ReadAllText(KitchenTestFlag).Trim() == "pond";
+            System.IO.File.Delete(KitchenTestFlag);
+            taskStarted = true;
+            deliveryStep = DeliveryStep.Deliver;
+            interactionText = pondTest ? "Teichtest laeuft" : "Pfannentest laeuft";
+            StartCoroutine(DeliverBasketToKitchen(true, pondTest));
+        }
+#endif
     }
 
     private void OnEnable()
@@ -211,9 +313,66 @@ public partial class ZombieBehaviour : Interactable
             targets.Add(target);
     }
 
+    private bool WaitForDoor()
+    {
+        if (waitingForGate != null)
+        {
+            if (waitingForGate.isActiveAndEnabled && !waitingForGate.IsPassageReady)
+            {
+                // Also retry if the player was closing the gate on arrival.
+                waitingForGate.OpenForNpc();
+                return true;
+            }
+            string doorName = waitingForGate.name;
+            waitingForGate = null;
+            // Carving may have invalidated the old route through the swung-out leaf.
+            var route = new NavMeshPath();
+            if (!agent.CalculatePath(gateDestination, route) ||
+                route.status != NavMeshPathStatus.PathComplete || !agent.SetPath(route))
+            {
+                agent.ResetPath();
+                Debug.LogWarning($"[Zombie Tuer] {doorName}: Kein freier Weg nach dem Oeffnen.", this);
+                return false;
+            }
+            agent.isStopped = false;
+            Debug.Log($"[Zombie Tuer] {doorName}: Weg frei, weiter zu {gateDestination:F2}.", this);
+        }
+
+        if (agent.isStopped || !agent.hasPath || agent.pathPending || Time.time < nextGateCheck)
+            return false;
+        nextGateCheck = Time.time + 0.1f;
+        Vector3[] corners = null;
+        foreach (Doorway gate in doorways)
+        {
+            if (gate.door == null || !gate.door.isActiveAndEnabled || gate.door.IsPassageReady)
+                continue;
+
+            bool blocked = gate.door.transform == deliveryDoor && gate.BlocksMovement(agent);
+            if (!blocked)
+            {
+                if (!gate.IsNear(agent.nextPosition)) continue;
+                corners ??= agent.path.corners;
+                if (!gate.CrossesDoorway(agent.nextPosition, corners)) continue;
+            }
+
+            waitingForGate = gate.door;
+            gateDestination = agent.destination;
+            string reason = blocked ? "Collider" : "Pfad";
+            Debug.Log($"[Zombie Tuer] {gate.door.name}: Stopp ({reason}), " +
+                $"Abstand {gate.DistanceToLeaf(agent):F2} m, Position {agent.nextPosition:F2}, " +
+                $"Ziel {gateDestination:F2}. Warte auf Durchgang.", this);
+            agent.isStopped = true;
+            animator.SetBool(IsWalking, false);
+            waitingForGate.OpenForNpc();
+            return true;
+        }
+        return false;
+    }
+
     private void Update()
     {
         if (!initialized || !agent.isOnNavMesh) return;
+        if (WaitForDoor()) return;
         if (!taskStarted) return;
         if (harvesting || deliveryFinished) return;
         int level = Mathf.Clamp((int)movementLevel, 1, 3);
@@ -721,6 +880,7 @@ public partial class ZombieBehaviour : Interactable
 
     private void BeginIdle()
     {
+        waitingForGate = null;
         if (currentTarget != null) previousTarget = currentTarget;
         currentTarget = null;
         travelling = false;
@@ -734,6 +894,7 @@ public partial class ZombieBehaviour : Interactable
 
     private void OnDisable()
     {
+        waitingForGate = null;
         RestoreIdleGesturePose();
         StopAllCoroutines();
         RestoreKitchenTomatoVesselCollisions();
@@ -856,7 +1017,7 @@ public partial class ZombieBehaviour : Interactable
             + Vector3.Distance(leftForearm.position, leftHand.position);
         Vector3 grip = shoulders + transform.forward * Mathf.Max(armLength * 0.65f, basketCarryDepth + 0.1f)
             - transform.up * (armLength * 0.35f);
-        rotation = Quaternion.AngleAxis(basketPourAngle, transform.right) * transform.rotation * basketCarryRotation;
+        rotation = transform.rotation * basketCarryRotation;
         position = grip - rotation * Vector3.Scale(basketGripLocal, carriedBasket.lossyScale);
         float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - basketLiftStarted) / 1.2f));
         position = Vector3.Lerp(basketLiftStart, position, lift);

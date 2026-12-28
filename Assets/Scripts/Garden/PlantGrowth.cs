@@ -45,6 +45,33 @@ public class PlantGrowth : MonoBehaviour
             PrepareHarvest();
     }
 
+#if UNITY_EDITOR
+    private const string TomatoTestFlag = "Library/HP3-RipeTomatoesNextPlay.flag";
+
+    [UnityEditor.MenuItem("HP3/Garden/Ripe Tomatoes Next Play")]
+    private static void ArmTomatoTest() => System.IO.File.WriteAllText(TomatoTestFlag, "ready");
+
+    // Only the first test run with the garden loaded. Never change scene data or builds.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void StartTomatoTest()
+    {
+        if (!System.IO.File.Exists(TomatoTestFlag)) return;
+        int count = 0;
+        foreach (PlantGrowth plant in FindObjectsByType<PlantGrowth>(FindObjectsSortMode.None))
+        {
+            if (!plant.isActiveAndEnabled || plant.gameObject.scene.path != "Assets/Scenes/SampleScene.unity")
+                continue;
+            if (plant.name != "Tomato" && !plant.name.StartsWith("Tomato (", System.StringComparison.Ordinal))
+                continue;
+            plant.RipenForNpcTest();
+            if (plant.IsFullyGrown) count++;
+        }
+        if (count == 0) return;
+        System.IO.File.Delete(TomatoTestFlag);
+        Debug.Log($"[HP3] Zombie-Test: {count} Tomatenpflanzen reif. Teststart wieder deaktiviert.");
+    }
+#endif
+
     public void RipenForNpcTest()
     {
         if (!enabled || growthStages == null || growthStages.Length == 0) return;
