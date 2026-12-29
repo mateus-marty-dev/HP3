@@ -6,11 +6,11 @@ Diese Sammlung dokumentiert ausgewählte Entwicklungsschritte mit Gameplay-Mater
 
 ## Einträge
 
+- **[29.12.2026 – Das Buch der kleinen Wunder](2026-11-21-buch-der-kleinen-wunder.md)** – Vom Blender-Modell über den beweglichen Buchrücken und die illustrierte Doppelseite bis zum Wachstumszauber in Unity.
 - **[29.12.2026 – Ein Garten zum Selberbauen](2026-12-29-gartensandbox.md)** – Gartensandbox mit Werkzeugen, Baugrenzen und Pflanzenwachstum. Vom ersten Tomatenbeet zur frei gestaltbaren Gartenfläche.
 - **[29.12.2026 – Der Schlossteich](2026-12-29-schlossteich.md)** – Vom ersten Wasser-Shader zur nutzbaren Wasserstelle. Bildvergleiche zu Ufergestaltung, Wassertiefe und Schöpfversuchen.
 - **[29.12.2026 – Vier Tomaten für Petrusilius](2026-11-21-zombie-kochablauf-interaktionen.md)** – Vom Garten durch den Turm bis zum Herd. Die Fallstudie verbindet die November-Tests mit den Dezember-Iterationen, elf Bildern und einem vollständigen Spielvideo.
 
-- **[21.11.2026 – Buch der kleinen Wunder](2026-11-21-buch-der-kleinen-wunder.md)** – Covergestaltung, animierter Buchrücken und zehn Seiten in Unity, mit Bildbelegen und offenem Pickup-Playtest.
 - **[15.11.2026 – Zombie-Navigation über die Wendeltreppe](2026-11-15-zombie-wendeltreppe-navmesh.md)** – NavMesh-Iteration, Küchen-Zielpunkt, Console-Diagnose (`remainingDistance = Infinity`) und erfolgreiche Korrektur der NPC-Interaktionsschlaufe; Bildbelege zum Hochladen vorbereitet.
 - **[04.11.2026 – Vom Garten zur Tomatensuppe](2026-11-04-garten-zur-tomatensuppe.md)** – Spielbarer Ablauf von der Ernte bis zur fertigen Suppe, mit Video und Reflexion.
 - **[01.11.2026 – Modulares Mauerwerk für den Schlossturm](2026-11-01-turmmauer.md)** – Blender-Zwischenstand mit zehn Originalaufnahmen.
