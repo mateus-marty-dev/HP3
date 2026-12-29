@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 530" width="1200" height="530" role="img" aria-labelledby="title desc">
+<title id="title">Baufläche des Gartens und Prüfung einer Beetkante</title>
+<desc id="desc">Links der Umriss aus den sieben lokalen Eckpunkten der Unity-Szene, rechts zwei schematische Platzierungen. Eine rote Grundfläche ragt über die Grenze hinaus.</desc>
+<defs>
+ <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse" x="70" y="100"><path d="M0 20V0H20" fill="none" stroke="#507966" stroke-opacity=".3"/></pattern>
+ <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V9" stroke="#ae4936" stroke-width="3"/></pattern>
+</defs>
+<rect width="1200" height="530" fill="#f7f4e9"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#193f33">
+<text x="55" y="55" font-size="29" font-weight="700">Baufläche in Unity</text>
+<text x="745" y="55" font-size="29" font-weight="700">Darf das Beet hier stehen?</text>
+<path d="M704 38V490" stroke="#b9c7b8" stroke-width="2"/>
+<path d="M664.36 407.2L664.98 100L70.06 100.36L71.8 369.06L142 353.48L199 366.1L262.6 405.6Z" fill="#d8e7cd" stroke="#34654d" stroke-width="3"/>
+<path d="M664.36 407.2L664.98 100L70.06 100.36L71.8 369.06L142 353.48L199 366.1L262.6 405.6Z" fill="url(#grid)"/>
+<g stroke="#fff" stroke-width="2" fill="#193f33">
+<circle cx="664.36" cy="407.2" r="7"/><circle cx="664.98" cy="100" r="7"/><circle cx="70.06" cy="100.36" r="7"/><circle cx="71.8" cy="369.06" r="7"/><circle cx="142" cy="353.48" r="7"/><circle cx="199" cy="366.1" r="7"/><circle cx="262.6" cy="405.6" r="7"/>
+</g>
+<text x="366" y="237" text-anchor="middle" font-size="25" font-weight="600">Garten</text>
+<text x="366" y="267" text-anchor="middle" font-size="20">29,75 × 15,36 m Ausdehnung</text>
+<path d="M142 365V419H64" fill="none" stroke="#34654d" stroke-width="2"/>
+<text x="61" y="448" font-size="19">Knick in der Baugrenze</text>
+<text x="61" y="490" font-size="18">7 Eckpunkte · Raster 1 m</text>
+<path d="M559 466v10h100v-10" fill="none" stroke="#193f33" stroke-width="3"/>
+<text x="609" y="460" text-anchor="middle" font-size="18">5 m</text>
+<path d="M745 92H1150V300H745Z" fill="#d8e7cd"/>
+<path d="M745 300H1150" stroke="#34654d" stroke-width="4" stroke-dasharray="10 6"/>
+<g transform="translate(838 188) rotate(15)"><rect x="-64" y="-44" width="128" height="88" fill="#559662" stroke="#225339" stroke-width="3"/><circle r="6" fill="white"/></g>
+<g transform="translate(1051 272) rotate(15)"><rect x="-64" y="-44" width="128" height="88" fill="#f5d0b8" stroke="#ae4936" stroke-width="3"/><rect x="-64" y="-44" width="128" height="88" fill="url(#hatch)"/><circle r="7" fill="#193f33" stroke="white" stroke-width="2"/></g>
+<text x="838" y="126" text-anchor="middle" font-size="20" font-weight="700">Gültig</text>
+<text x="1051" y="193" text-anchor="middle" font-size="20" fill="#973923" font-weight="700">Blockiert</text>
+<text x="745" y="383" font-size="20">Beide Mittelpunkte liegen im Garten.</text>
+<text x="745" y="414" font-size="20">Rechts ragt eine Ecke über die Grenze.</text>
+<text x="745" y="490" font-size="18">Schematische Beispiele · vergrössert</text>
+</g></svg>

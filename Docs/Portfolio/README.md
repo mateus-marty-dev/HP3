@@ -6,15 +6,15 @@ Diese Sammlung dokumentiert ausgewählte Entwicklungsschritte mit Gameplay-Mater
 
 ## Einträge
 
-<<<<<<< HEAD
+- **[29.12.2026 – Ein Garten zum Selberbauen](2026-12-29-gartensandbox.md)** – Gartensandbox mit Werkzeugen, Baugrenzen und Pflanzenwachstum. Vom ersten Tomatenbeet zur frei gestaltbaren Gartenfläche.
+- **[29.12.2026 – Der Schlossteich](2026-12-29-schlossteich.md)** – Vom ersten Wasser-Shader zur nutzbaren Wasserstelle. Bildvergleiche zu Ufergestaltung, Wassertiefe und Schöpfversuchen.
+- **[29.12.2026 – Vier Tomaten für Petrusilius](2026-11-21-zombie-kochablauf-interaktionen.md)** – Vom Garten durch den Turm bis zum Herd. Die Fallstudie verbindet die November-Tests mit den Dezember-Iterationen, elf Bildern und einem vollständigen Spielvideo.
+
 - **[21.11.2026 – Buch der kleinen Wunder](2026-11-21-buch-der-kleinen-wunder.md)** – Covergestaltung, animierter Buchrücken und zehn Seiten in Unity, mit Bildbelegen und offenem Pickup-Playtest.
-=======
-- **[21.11.2026 – Zombie-Kochablauf: Greifen, NavMesh und Herd](2026-11-21-zombie-kochablauf-interaktionen.md)** – Iterationen an Tomaten- und Pfannenphysik, Herdnavigation und zustandsabhängigem Kochauftrag; Playtests, Regressionen und Ausblick auf modulare NPC-Architektur.
->>>>>>> f3c602b35887692fb05cd6a5b8095386d3183250
 - **[15.11.2026 – Zombie-Navigation über die Wendeltreppe](2026-11-15-zombie-wendeltreppe-navmesh.md)** – NavMesh-Iteration, Küchen-Zielpunkt, Console-Diagnose (`remainingDistance = Infinity`) und erfolgreiche Korrektur der NPC-Interaktionsschlaufe; Bildbelege zum Hochladen vorbereitet.
 - **[04.11.2026 – Vom Garten zur Tomatensuppe](2026-11-04-garten-zur-tomatensuppe.md)** – Spielbarer Ablauf von der Ernte bis zur fertigen Suppe, mit Video und Reflexion.
 - **[01.11.2026 – Modulares Mauerwerk für den Schlossturm](2026-11-01-turmmauer.md)** – Blender-Zwischenstand mit zehn Originalaufnahmen.
-- **[25.10.2026 – Modulare Low-Poly-Ufersteine](2026-10-25-ufersteine.md)** – Environment Art in Blender, inklusive drei Screenshots. Dokumentierter Zwischenstand; Unity-Prüfung noch offen.
+- **[25.10.2026 – Modulare Low-Poly-Ufersteine](2026-10-25-ufersteine.md)** – Environment Art in Blender, inklusive drei Screenshots. Die Platzierung in Unity zeigt [Der Schlossteich](2026-12-29-schlossteich.md).
 - **[Physikalischer Inhalt, direkte Steuerung](ContainerTransport.md)** – Behälter-Interaktion mit Tomaten, inklusive Gameplay-Video vom 25. Oktober 2026. Schwerpunkt: direkte Bedienung, beweglicher Inhalt und iterative Problemlösung.
 
 ## Neue Session anlegen

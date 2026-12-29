@@ -1,4 +1,72 @@
-# 2026-11-21 – Zombie-Kochablauf: Greifen, NavMesh und Herd als Interaktionssystem
+# Vier Tomaten für Petrusilius
+
+**Wie ein Zombie den Weg vom Garten zum Herd findet**
+
+HP.3 · Level Design und interaktive Spielwelt · Unity 6 · 20. November bis 29. Dezember 2026
+
+![Der Zombie trägt den gefüllten Korb die steinerne Wendeltreppe hinauf](media/2026-12-28-kuechenroutine/treppe.jpg)
+
+*Die Küche liegt über dem Garten. Auf der schmalen Wendeltreppe muss der Zombie den Korb durch die Kurve tragen, ohne die Ernte zu verlieren. Standbild bei 02:00.*
+
+**[Vollständigen Spieltest vom 28. Dezember ansehen · 7:36 Minuten · MP4](media/2026-12-28-kuechenroutine/2026-12-28-kuechenroutine.mp4)**
+
+Für Petrusilius habe ich einen Gehilfen entwickelt, dem er die Arbeit in der Küche überlassen kann. Der Zombie erntet vier Tomaten, trägt sie in den Turm, holt Wasser am Teich und kocht Suppe. Für das Level Design war eine Frage entscheidend. **Wie viel Platz braucht eine Figur, um mit vollen Händen in diesem Schloss zu arbeiten?**
+
+Ein Durchgang kann für den Zombie breit genug sein und trotzdem die Tomaten aus dem Korb streifen. Ein Zielpunkt auf dem Herd bringt ihn dicht an die Pfanne, lässt ihn aber auf die Kochplatte steigen. Um solche Stellen zu finden, habe ich denselben Ablauf zuerst als Petrusilius gespielt und dann den Zombie beobachtet.
+
+> **Stand vom 29. Dezember** · Im Video ist noch zu sehen, wie die Tomaten auf dem Küchenboden liegen. In späteren Spieltests funktionierten die Türen auf der Kochroute und der Zombie nahm die Tomaten direkt aus dem Korb. Beim Gehen durchquert er teilweise noch Korb oder Pfanne. Das Abnehmen vom Herd und das Servieren sind offen.
+
+## Der Weg durch das Schloss
+
+### Garten und Tor
+
+| Erster Versuch am Zaun | Begehbare Fläche in Unity |
+| --- | --- |
+| ![Am Zaun liegen drei Tomaten ausserhalb des Korbs](media/2026-12-28-kuechenroutine/zaun.jpg) | ![Die blau markierte Navigationsfläche verläuft beidseits des Gartenzauns](media/2026-12-28-kuechenroutine/navmesh.jpg) |
+
+*27. Dezember · Links die verlorene Ernte am Turm, rechts die Kontrolle der Wege im Unity-Editor.*
+
+Am Anschluss des Zauns an die Turmmauer fand der Zombie eine Abkürzung. Einem Zaunstück fehlte der Box Collider. Beim Durchqueren verlor er Tomaten und konnte den Auftrag nicht mehr beenden. Ich prüfte die Zaunsegmente und den vorgesehenen Durchgang getrennt. Die festen Segmente begrenzen den Weg, während der Zombie das Gartentor selbst öffnen kann.
+
+![Der Zombie greift bei den Pflanzen eine reife Tomate](media/2026-12-28-kuechenroutine/ernte.jpg)
+
+*00:40 · Die Ernte beginnt bei den Pflanzen. Bei 01:20 ist der Korb mit Tomaten zu sehen.*
+
+### Die Haupttür auf drei Wegen
+
+Die erste Lieferung gelang. Erst als ich die Tür hinter dem Zombie wieder schloss, zeigte sich der Fehler. Auf dem Weg zum Teich lief er durch die geschlossene Tür. Auf dem Rückweg öffnete er sie schon vom Teich aus. Die Routine löste das Öffnen unmittelbar nach dem Wasserholen aus.
+
+Ich löste die Türaktion vom Kochauftrag. Jetzt prüft der Zombie in der Nähe des Durchgangs seinen Weg und das Türblatt. Er wartet, bis die Tür offen ist. Weil das aufgeschwenkte Blatt selbst im Weg stehen kann, spart die Navigation dessen Fläche im geöffneten Zustand aus. Im anschliessenden Spieltest funktionierte die Haupttür auf der Kochroute. Die Kellerklappe erhielt dieselbe Hindernisfunktion, wurde in diesem Durchlauf aber nicht geprüft.
+
+### Am Teich
+
+![Der Zombie steht mit der Pfanne auf einem flachen Stein am Teich](media/2026-12-28-kuechenroutine/teich.jpg)
+
+*27. Dezember · Der Stein bietet einen Standplatz. Beim Versuch, Wasser zu schöpfen, meldete die Routine, dass der gewählte Uferpunkt nicht mehr als offenes Wasser verfügbar war.*
+
+Am Ufer brauchte ich zwei getrennte Ziele. Die Füsse des Zombies müssen sicheren Boden erreichen, die Pfanne muss über ausreichend tiefes Wasser gelangen. Für wiederholte Tests konnte ich mit vier Tomaten im Korb direkt in der Küche oder beim Teich beginnen. Den normalen Start behielt ich als Gegenprobe bei. In einem Test fand der Zombie beim Einstieg in der Küche keinen Weg zur Pfanne, während er sie nach der regulären Lieferung aufnahm.
+
+### Vom Korb zur Suppe
+
+| 06:00 · Zutaten | 07:32 · Ergebnis |
+| --- | --- |
+| ![Lose Tomaten am Küchenboden neben dem Weg zur Pfanne](media/2026-12-28-kuechenroutine/boden.jpg) | ![Rote, dampfende Tomatensuppe auf dem Herd neben dem Zombie](media/2026-12-28-kuechenroutine/suppe.jpg) |
+
+Im November hatte ich viel Zeit darauf verwendet, dass der Zombie rollende Tomaten wieder aufheben konnte. Beim Anschauen des ganzen Durchlaufs fiel mir auf, wie seltsam der Ablauf wirkte. Warum trägt er die Ernte vorsichtig die Treppe hoch, um sie anschliessend auf den Boden zu kippen?
+
+Ich liess den Korb an seinem Platz. Der Zombie beugt sich vor, greift eine Tomate, hebt sie über den Rand und trägt sie zur Pfanne. Die Bodenaufnahme bleibt für herausgefallene Früchte erhalten. **Die direkte Entnahme hat im anschliessenden Spieltest funktioniert.** Eine Aufnahme dieses überarbeiteten Griffs steht noch aus.
+
+## Was der nächste Spieltest zeigen soll
+
+- **Bewegungsraum** · Den Korb einmal an der Wand und einmal frei im Raum abstellen. Bei allen vier Wegen zur Pfanne beobachten, ob Beine oder Körper die Gefässe durchdringen.
+- **Rückmeldung** · Beim Absetzen der Pfanne fehlt ein Geräusch. Aus Spielersicht soll zudem erkennbar sein, wann die Suppe fertig ist.
+- **Abschluss des Auftrags** · Der Zombie bleibt bei der dampfenden Suppe stehen. Pfanne vom Herd nehmen, schöpfen und servieren sind noch offen.
+
+Für einen nächsten Videovergleich würde ich die Kamera seitlich auf Korb, Zombie und Pfanne richten. So sind der Griff über den Rand und der freie Weg zwischen den Gefässen gleichzeitig sichtbar.
+
+---
+
+## Entwicklungsprotokoll vom November 2026
 
 - **Projekt:** HP.3 – *Petrusilius’ Schloss*
 - **Bereich:** Level Design, Environment & World Building, NPC-Gameplay, Unity-Physik und Navigation
@@ -89,12 +157,15 @@ Die fortlaufende Integration brachte die `ZombieKitchenRoutine.cs` laut Entwickl
 
 ## Screenshots und Medienbelege
 
-Die folgenden vier **Original-Screenshots aus dem Playtest** wurden für die Portfolio-Auswahl gesichtet und in einem separaten Medienpaket (verkleinerte JPG-Kopien plus Originaldateinamen) vorbereitet. **Sie sind noch nicht als Binärdateien ins GitHub-Repository übertragen.** Daher hier bewusst keine nicht vorhandenen relativen Bild-Links:
+| 20. November · Ausgeschüttete Tomaten | 21. November · Suche nach einem Standplatz |
+| --- | --- |
+| ![Tomaten verteilen sich am Küchenboden](media/2026-11-21-zombie-kochablauf/01-tomaten-am-boden.jpg) | ![Unity-Console bei der Diagnose der Pfannenaufnahme](media/2026-11-21-zombie-kochablauf/02-standplatz-diagnose.jpg) |
 
-1. **`01-tomaten-am-boden.jpg`** – Küchenboden mit ausgeschütteten Tomaten; Testkontext für die Bodenaufnahme (Screenshot 20.11., 20:57).
-2. **`02-standplatz-diagnose.jpg`** – Inspector und Console zur flexiblen Pfannen-/Standplatzsuche; Hindernis `NavMesh: 0` (21.11., 17:17).
-3. **`03-pfanne-feuer-erfolg-und-problem.jpg`** – Pfanne auf der Herdplatte und brennendes Feuer, Zombie steht jedoch fälschlich auf dem Herd (21.11., 17:23).
-4. **`04-kuechen-standpunkt.jpg`** – Standpunkt des Zombies vor dem Herd; Regression durch zu strenge Sicherheitsprüfung (21.11., 17:33).
+| Auf dem Herd | Vor dem Herd |
+| --- | --- |
+| ![Zombie steht neben der Pfanne auf dem brennenden Herd](media/2026-11-21-zombie-kochablauf/03-pfanne-feuer-erfolg-und-problem.jpg) | ![Zombie steht auf dem Küchenboden vor dem Herd](media/2026-11-21-zombie-kochablauf/04-kuechen-standpunkt.jpg) |
+
+*21. November · Links erreicht die Pfanne die Herdplatte, aber auch der Zombie steht darauf. Rechts stimmt sein Standplatz. Die strengere Prüfung der Reichweite verhinderte in diesem Versuch jedoch den nächsten Handgriff.*
 
 **Bereits im Repository verfügbarer Kontext (keine Aufnahme dieser Zombie-Session):** [Gameplay-Video „Vom Garten zur Tomatensuppe“](media/2026-11-04-garten-zur-tomatensuppe-kurz.mp4?raw=true). Dieses zeigt die räumliche Spielumgebung und die bestehende Spieler-Kochhandlung. Die [Dokumentation der Turmmauer](2026-11-01-turmmauer.md) enthält zudem Originalaufnahmen des Schlossturms.
 
@@ -153,11 +224,11 @@ Der am 23.11.2026 aufgezeichnete vollständige Kochdurchlauf ergänzt die folgen
 
 In *Petrusilius’ Schloss* soll ein Zombie als tollpatschiger Gehilfe selbstständig Zutaten einsammeln, Gefässe transportieren und am Herd kochen. Ich verband Navigation über einen engen Schlossturm, physikalisches Greifen und zustandsabhängige Aufträge zu einer zunehmend komplexen Interaktionsschlaufe. Isolierte Playtests halfen, das Greifen und sanfte Ablegen von Tomaten zuverlässig zu entwickeln; Console-Diagnosen deckten anschliessend Grenzfälle zwischen NavMesh, Standplatz und Herdgeometrie auf. Die Arbeit zeigt meinen Schwerpunkt an der Schnittstelle von **Level Design, Environmental Interaction und Technical Gameplay** – einschliesslich der Entscheidung, eine zu gross gewordene Routine in wiederverwendbare Module zu überführen.
 
-### Nächste Schritte
+### Nächste Schritte aus Sicht des November-Tests
 
 - [ ] Herdfläche im **NavMesh** zuverlässig als nicht begehbar markieren; sicherer Boden-Standplatz bleibt erreichbar.
 - [ ] Feuer und Topfablage mit getrennten, nachvollziehbaren Reichweitenprüfungen testen.
 - [ ] Gezielte Nahaufnahme der vier einzeln aufgenommenen Tomaten und Wiederholung mit veränderten Ausgangspositionen dokumentieren.
 - [ ] Aktuelle Gameplay-Scripts kontrolliert versionieren und den stabilen Stand im Repository sichern.
 - [ ] `ZombieKitchenRoutine.cs` in kleinere, **verhaltensneutrale** Module aufteilen.
-- [ ] Die vier vorherigen Screenshots sowie das neue Gameplay-Video und sechs Videostandbilder in den Repository-Medienordner hochladen.
+- [ ] Das November-Video und sechs Videostandbilder in den Repository-Medienordner hochladen.
