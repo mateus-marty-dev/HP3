@@ -17,8 +17,8 @@ Mesh:
     firstVertex: 1110
     vertexCount: 25700
     localAABB:
-      m_Center: {x: -0.00419616699, y: 0.0619890541, z: 0.174632788}
-      m_Extent: {x: 7.75895452, y: 0.00999005325, z: 7.93136787}
+      m_Center: {x: -0.004196167, y: 0.061989054, z: 0.17463279}
+      m_Extent: {x: 7.7589545, y: 0.009990053, z: 7.931368}
   - serializedVersion: 2
     firstByte: 59328
     indexCount: 10704
@@ -27,8 +27,8 @@ Mesh:
     firstVertex: 1310
     vertexCount: 24740
     localAABB:
-      m_Center: {x: 0.0248453617, y: 0.0619807094, z: 0.0872626305}
-      m_Extent: {x: 7.72581291, y: 0.0099817086, z: 7.59252453}
+      m_Center: {x: 0.024845362, y: 0.06198071, z: 0.08726263}
+      m_Extent: {x: 7.725813, y: 0.009981709, z: 7.5925245}
   - serializedVersion: 2
     firstByte: 102144
     indexCount: 10968
@@ -37,8 +37,8 @@ Mesh:
     firstVertex: 1650
     vertexCount: 25080
     localAABB:
-      m_Center: {x: 0.309670687, y: 0.0619629659, z: 0.170689106}
-      m_Extent: {x: 7.45426941, y: 0.00996396504, z: 7.93531179}
+      m_Center: {x: 0.3096707, y: 0.061962966, z: 0.1706891}
+      m_Extent: {x: 7.4542694, y: 0.009963965, z: 7.935312}
   - serializedVersion: 2
     firstByte: 146016
     indexCount: 7152
@@ -47,8 +47,8 @@ Mesh:
     firstVertex: 2350
     vertexCount: 24280
     localAABB:
-      m_Center: {x: -0.050958395, y: 0.061894618, z: 0.636876822}
-      m_Extent: {x: 7.67460632, y: 0.00989561714, z: 7.46912384}
+      m_Center: {x: -0.050958395, y: 0.061894618, z: 0.6368768}
+      m_Extent: {x: 7.6746063, y: 0.009895617, z: 7.469124}
   - serializedVersion: 2
     firstByte: 174624
     indexCount: 1902
@@ -57,8 +57,8 @@ Mesh:
     firstVertex: 0
     vertexCount: 1110
     localAABB:
-      m_Center: {x: 0, y: 0.0109999999, z: 0.169999838}
-      m_Extent: {x: 7.78000116, y: 0.0430009998, z: 7.95000076}
+      m_Center: {x: 0, y: 0.011, z: 0.16999984}
+      m_Extent: {x: 7.780001, y: 0.043001, z: 7.950001}
   - serializedVersion: 2
     firstByte: 182232
     indexCount: 420
@@ -67,8 +67,8 @@ Mesh:
     firstVertex: 26810
     vertexCount: 280
     localAABB:
-      m_Center: {x: 0.514999986, y: 0.0164999999, z: 8.29249954}
-      m_Extent: {x: 3.07200098, y: 0.0565009974, z: 0.172501132}
+      m_Center: {x: 0.515, y: 0.0165, z: 8.2925}
+      m_Extent: {x: 3.072001, y: 0.056500997, z: 0.17250113}
   m_Shapes:
     vertices: []
     shapes: []
@@ -201,8 +201,8 @@ Mesh:
       m_BitSize: 0
     m_UVInfo: 0
   m_LocalAABB:
-    m_Center: {x: 0, y: 0.0164999999, z: 0.342499971}
-    m_Extent: {x: 7.78000116, y: 0.0565009974, z: 8.12250137}
+    m_Center: {x: 0, y: 0.0165, z: 0.34249997}
+    m_Extent: {x: 7.780001, y: 0.056500997, z: 8.122501}
   m_MeshUsageFlags: 0
   m_CookingOptions: 30
   m_BakedConvexCollisionMesh: 

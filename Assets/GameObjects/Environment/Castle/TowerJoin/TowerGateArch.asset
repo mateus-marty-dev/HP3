@@ -17,8 +17,8 @@ Mesh:
     firstVertex: 15
     vertexCount: 182542
     localAABB:
-      m_Center: {x: -2.60770321e-07, y: -0.000326128677, z: 0.0751476511}
-      m_Extent: {x: 0.0557993129, y: 0.0561249182, z: 0.0769036487}
+      m_Center: {x: -0.00000026077032, y: -0.00032612868, z: 0.07514765}
+      m_Extent: {x: 0.055799313, y: 0.05612492, z: 0.07690365}
   - serializedVersion: 2
     firstByte: 600288
     indexCount: 56982
@@ -27,8 +27,8 @@ Mesh:
     firstVertex: 60
     vertexCount: 182413
     localAABB:
-      m_Center: {x: -4.07919288e-07, y: -0.000316837803, z: 0.0749958828}
-      m_Extent: {x: 0.0558165535, y: 0.056134209, z: 0.0767041519}
+      m_Center: {x: -0.0000004079193, y: -0.0003168378, z: 0.07499588}
+      m_Extent: {x: 0.055816554, y: 0.05613421, z: 0.07670415}
   - serializedVersion: 2
     firstByte: 828216
     indexCount: 61707
@@ -37,8 +37,8 @@ Mesh:
     firstVertex: 0
     vertexCount: 182389
     localAABB:
-      m_Center: {x: 1.22580677e-05, y: -0.000628881156, z: 0.0751476511}
-      m_Extent: {x: 0.0557812378, y: 0.0563617088, z: 0.0769036487}
+      m_Center: {x: 0.000012258068, y: -0.00062888116, z: 0.07514765}
+      m_Extent: {x: 0.055781238, y: 0.05636171, z: 0.07690365}
   - serializedVersion: 2
     firstByte: 1075044
     indexCount: 31584
@@ -47,8 +47,8 @@ Mesh:
     firstVertex: 180
     vertexCount: 174605
     localAABB:
-      m_Center: {x: -6.34547323e-05, y: -1.50389969e-05, z: 0.0752141029}
-      m_Extent: {x: 0.0557308868, y: 0.0557780042, z: 0.0768371969}
+      m_Center: {x: -0.00006345473, y: -0.000015038997, z: 0.0752141}
+      m_Extent: {x: 0.055730887, y: 0.055778004, z: 0.0768372}
   m_Shapes:
     vertices: []
     shapes: []
@@ -181,8 +181,8 @@ Mesh:
       m_BitSize: 0
     m_UVInfo: 0
   m_LocalAABB:
-    m_Center: {x: -4.07919288e-07, y: -0.000586610287, z: 0.0751476511}
-    m_Extent: {x: 0.0558165535, y: 0.0564039797, z: 0.0769036487}
+    m_Center: {x: -0.0000004079193, y: -0.0005866103, z: 0.07514765}
+    m_Extent: {x: 0.055816554, y: 0.05640398, z: 0.07690365}
   m_MeshUsageFlags: 0
   m_CookingOptions: 30
   m_BakedConvexCollisionMesh: 
